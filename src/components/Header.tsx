@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Trash2,
   Link2,
+  ExternalLink,
 } from 'lucide-react';
 import { Project } from '../types';
 import { CreateProjectModal } from './CreateProjectModal';
@@ -253,6 +254,18 @@ export const Header: React.FC<HeaderProps> = ({
               <Download className="w-3.5 h-3.5 text-indigo-400" />
               <span>Export JSON</span>
             </button>
+
+            {/* Open in Web Browser Tab Link */}
+            <a
+              href={typeof window !== 'undefined' ? window.location.href : '/'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden md:flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700/80 rounded-xl text-xs font-semibold text-blue-300 transition-colors shadow-xs"
+              title="เปิดแอปในหน้าต่างเว็บเบราว์เซอร์ใหม่แบบเต็มจอ"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>เปิดในเบราว์เซอร์</span>
+            </a>
 
             {/* Print Official Report Button */}
             <button

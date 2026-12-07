@@ -55,6 +55,22 @@ export const apiService = {
    */
   async getProjects(): Promise<ApiResponse<Project[]>> {
     const url = `${getApiBaseUrl()}/projects`;
+
+    // Prevent Mixed Content blocking/delay when opened directly over HTTPS in a web browser
+    if (
+      typeof window !== 'undefined' &&
+      window.location.protocol === 'https:' &&
+      url.startsWith('http://')
+    ) {
+      const cachedProjects = StorageService.getProjects();
+      return {
+        success: false,
+        data: cachedProjects,
+        message: 'ใช้งานผ่านโหมด Web Browser (HTTPS) — ซิงค์ข้อมูลผ่าน Firebase Cloud & Local Storage',
+        source: 'cache',
+      };
+    }
+
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
