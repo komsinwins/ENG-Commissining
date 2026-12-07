@@ -1,0 +1,529 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged,
+  User,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  getDocFromServer,
+  collection,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  serverTimestamp,
+} from 'firebase/firestore';
+import firebaseConfig from '../firebase-applet-config.json';
+import {
+  Project,
+  Equipment,
+  ProjectDocument,
+  SystemType,
+  CommissionStatus,
+  DocumentFileType,
+  DocumentCategory,
+} from './types';
+
+// Initialize Firebase SDK from firebase-applet-config.json
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+export const firebaseProjectConfig = firebaseConfig;
+
+// Blueprint Validation Constants (Synced verbatim with firebase-blueprint.json & firestore.rules)
+export const FIREBASE_CONSTRAINTS = {
+  ID_PATTERN: /^[a-zA-Z0-9_\-]+$/,
+  ID_MAX_LEN: 128,
+  PROJECT_NAME_MAX_LEN: 200,
+  CLIENT_NAME_MAX_LEN: 200,
+  SITE_MAX_LEN: 300,
+  PROJECT_CODE_MAX_LEN: 100,
+  ENGINEER_MAX_LEN: 200,
+  DATE_MAX_LEN: 50,
+  STATUS_MAX_LEN: 40,
+  NOTES_MAX_LEN: 1000,
+  DEVICE_TYPE_MAX_LEN: 200,
+  BRAND_MAX_LEN: 150,
+  MODEL_MAX_LEN: 150,
+  SERIAL_MAX_LEN: 150,
+  ASSET_MAX_LEN: 150,
+  LOCATION_MAX_LEN: 300,
+  DOC_CODE_MAX_LEN: 100,
+  DOC_TITLE_MAX_LEN: 300,
+  DOC_FILE_TYPE_MAX_LEN: 20,
+  DOC_CATEGORY_MAX_LEN: 100,
+  DOC_FILENAME_MAX_LEN: 255,
+  DOC_FILESIZE_MAX_LEN: 50,
+  DOC_VERSION_MAX_LEN: 50,
+  DOC_UPLOADER_MAX_LEN: 150,
+  DOC_SYSTEM_MAX_LEN: 60,
+} as const;
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+// Validate connection to Firestore on startup
+export async function testConnection(): Promise<boolean> {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+      return false;
+    }
+    // Permission denied on /test/connection means Firestore is reachable and rules are active
+    return true;
+  }
+}
+
+testConnection();
+
+// Sanitization helpers adhering to firebase-blueprint.json
+function sanitizeId(rawId: string, fallbackPrefix = 'item'): string {
+  const cleaned = String(rawId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_\-]/g, '-')
+    .slice(0, FIREBASE_CONSTRAINTS.ID_MAX_LEN);
+  if (!cleaned || !FIREBASE_CONSTRAINTS.ID_PATTERN.test(cleaned)) {
+    return `${fallbackPrefix}-${Date.now()}`;
+  }
+  return cleaned;
+}
+
+function clampString(val: string | undefined | null, maxLen: number, fallback = ''): string {
+  const str = String(val ?? fallback).trim();
+  return (str || fallback).slice(0, maxLen);
+}
+
+// Google Sign-In / Sign-Out
+export async function signInWithGoogle(): Promise<User> {
+  const provider = new GoogleAuthProvider();
+  const result = await signInWithPopup(auth, provider);
+  return result.user;
+}
+
+export async function signOutFirebase(): Promise<void> {
+  await signOut(auth);
+}
+
+export { onAuthStateChanged };
+export type { User };
+
+// Firestore CRUD operations for Projects
+export async function syncProjectToFirestore(project: Project): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const projectId = sanitizeId(project.id, 'proj');
+  const path = `projects/${projectId}`;
+  const docRef = doc(db, 'projects', projectId);
+
+  const validStatuses = ['Draft', 'In Progress', 'Commissioned', 'Approved'];
+  const safeStatus = validStatuses.includes(project.status) ? project.status : 'Draft';
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data();
+      if (existingData.status === 'Approved') {
+        // Respect terminal state lock in firestore.rules
+        return;
+      }
+      await updateDoc(docRef, {
+        projectName: clampString(project.projectName, FIREBASE_CONSTRAINTS.PROJECT_NAME_MAX_LEN, 'โครงการคอมมิสชันนิ่ง'),
+        clientName: clampString(project.clientName, FIREBASE_CONSTRAINTS.CLIENT_NAME_MAX_LEN, ''),
+        installationSite: clampString(project.installationSite, FIREBASE_CONSTRAINTS.SITE_MAX_LEN, ''),
+        projectCode: clampString(project.projectCode, FIREBASE_CONSTRAINTS.PROJECT_CODE_MAX_LEN, projectId),
+        engineerName: clampString(project.engineerName, FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN, ''),
+        commissioningDate: clampString(project.commissioningDate, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
+        status: safeStatus,
+        notes: clampString(project.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        clickDoProjectId: clampString(project.clickDoProjectId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
+        clickDoCustomerId: clampString(project.clickDoCustomerId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
+        clickDoProjectCode: clampString(project.clickDoProjectCode, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
+        updatedDate: clampString(project.updatedDate || todayStr, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        id: projectId,
+        ownerId: user.uid,
+        projectName: clampString(project.projectName, FIREBASE_CONSTRAINTS.PROJECT_NAME_MAX_LEN, 'โครงการคอมมิสชันนิ่ง'),
+        clientName: clampString(project.clientName, FIREBASE_CONSTRAINTS.CLIENT_NAME_MAX_LEN, ''),
+        installationSite: clampString(project.installationSite, FIREBASE_CONSTRAINTS.SITE_MAX_LEN, ''),
+        projectCode: clampString(project.projectCode, FIREBASE_CONSTRAINTS.PROJECT_CODE_MAX_LEN, projectId),
+        engineerName: clampString(project.engineerName, FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN, ''),
+        commissioningDate: clampString(project.commissioningDate, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
+        status: safeStatus,
+        notes: clampString(project.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        clickDoProjectId: clampString(project.clickDoProjectId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
+        clickDoCustomerId: clampString(project.clickDoCustomerId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
+        clickDoProjectCode: clampString(project.clickDoProjectCode, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
+        createdDate: clampString(project.createdDate || todayStr, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
+        updatedDate: clampString(project.updatedDate || todayStr, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteProjectFromFirestore(rawProjectId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const projectId = sanitizeId(rawProjectId, 'proj');
+  const path = `projects/${projectId}`;
+  try {
+    await deleteDoc(doc(db, 'projects', projectId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// Firestore CRUD operations for Equipment
+export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const projectId = sanitizeId(item.projectId, 'proj');
+  const equipmentId = sanitizeId(item.id, 'eq');
+  const path = `projects/${projectId}/equipment/${equipmentId}`;
+  const docRef = doc(db, 'projects', projectId, 'equipment', equipmentId);
+
+  const validSystems: SystemType[] = ['CCTV', 'Access Control', 'Fire Alarm', 'Network', 'Management', 'Other'];
+  const safeSystem = validSystems.includes(item.systemType) ? item.systemType : 'Other';
+  const validStatuses: CommissionStatus[] = ['Pending', 'In Progress', 'Passed', 'Failed'];
+  const safeStatus = validStatuses.includes(item.status) ? item.status : 'Pending';
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data();
+      if (existingData.status === 'Passed') {
+        // Respect terminal state lock in firestore.rules
+        return;
+      }
+      await updateDoc(docRef, {
+        systemType: safeSystem,
+        deviceType: clampString(item.deviceType, FIREBASE_CONSTRAINTS.DEVICE_TYPE_MAX_LEN, 'Equipment'),
+        brand: clampString(item.brand, FIREBASE_CONSTRAINTS.BRAND_MAX_LEN, '-'),
+        model: clampString(item.model, FIREBASE_CONSTRAINTS.MODEL_MAX_LEN, '-'),
+        serialNumber: clampString(item.serialNumber, FIREBASE_CONSTRAINTS.SERIAL_MAX_LEN, '-'),
+        assetNumber: clampString(item.assetNumber, FIREBASE_CONSTRAINTS.ASSET_MAX_LEN, ''),
+        location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, '-'),
+        status: safeStatus,
+        notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        id: equipmentId,
+        projectId,
+        ownerId: user.uid,
+        systemType: safeSystem,
+        deviceType: clampString(item.deviceType, FIREBASE_CONSTRAINTS.DEVICE_TYPE_MAX_LEN, 'Equipment'),
+        brand: clampString(item.brand, FIREBASE_CONSTRAINTS.BRAND_MAX_LEN, '-'),
+        model: clampString(item.model, FIREBASE_CONSTRAINTS.MODEL_MAX_LEN, '-'),
+        serialNumber: clampString(item.serialNumber, FIREBASE_CONSTRAINTS.SERIAL_MAX_LEN, '-'),
+        assetNumber: clampString(item.assetNumber, FIREBASE_CONSTRAINTS.ASSET_MAX_LEN, ''),
+        location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, '-'),
+        status: safeStatus,
+        notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteEquipmentFromFirestore(rawProjectId: string, rawEquipmentId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const projectId = sanitizeId(rawProjectId, 'proj');
+  const equipmentId = sanitizeId(rawEquipmentId, 'eq');
+  const path = `projects/${projectId}/equipment/${equipmentId}`;
+  try {
+    await deleteDoc(doc(db, 'projects', projectId, 'equipment', equipmentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// Firestore CRUD operations for Project Documents (PDF, Word, Excel)
+export async function syncDocumentToFirestore(item: ProjectDocument): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const projectId = sanitizeId(item.projectId, 'proj');
+  const documentId = sanitizeId(item.id, 'doc');
+  const path = `projects/${projectId}/documents/${documentId}`;
+  const docRef = doc(db, 'projects', projectId, 'documents', documentId);
+
+  const validTypes: DocumentFileType[] = ['PDF', 'Word', 'Excel'];
+  const safeFileType = validTypes.includes(item.fileType) ? item.fileType : 'PDF';
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      await updateDoc(docRef, {
+        documentCode: clampString(item.documentCode, FIREBASE_CONSTRAINTS.DOC_CODE_MAX_LEN, documentId),
+        title: clampString(item.title, FIREBASE_CONSTRAINTS.DOC_TITLE_MAX_LEN, 'เอกสารโครงการ'),
+        fileType: safeFileType,
+        category: clampString(item.category, FIREBASE_CONSTRAINTS.DOC_CATEGORY_MAX_LEN, 'Other'),
+        fileName: clampString(item.fileName, FIREBASE_CONSTRAINTS.DOC_FILENAME_MAX_LEN, 'document.pdf'),
+        fileSize: clampString(item.fileSize, FIREBASE_CONSTRAINTS.DOC_FILESIZE_MAX_LEN, '100 KB'),
+        version: clampString(item.version, FIREBASE_CONSTRAINTS.DOC_VERSION_MAX_LEN, 'Rev.01'),
+        uploadedBy: clampString(item.uploadedBy, FIREBASE_CONSTRAINTS.DOC_UPLOADER_MAX_LEN, 'วิศวกรโครงการ'),
+        uploadedDate: clampString(item.uploadedDate, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
+        systemType: clampString(item.systemType || 'All Systems', FIREBASE_CONSTRAINTS.DOC_SYSTEM_MAX_LEN, 'All Systems'),
+        notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        id: documentId,
+        projectId,
+        ownerId: user.uid,
+        documentCode: clampString(item.documentCode, FIREBASE_CONSTRAINTS.DOC_CODE_MAX_LEN, documentId),
+        title: clampString(item.title, FIREBASE_CONSTRAINTS.DOC_TITLE_MAX_LEN, 'เอกสารโครงการ'),
+        fileType: safeFileType,
+        category: clampString(item.category, FIREBASE_CONSTRAINTS.DOC_CATEGORY_MAX_LEN, 'Other'),
+        fileName: clampString(item.fileName, FIREBASE_CONSTRAINTS.DOC_FILENAME_MAX_LEN, 'document.pdf'),
+        fileSize: clampString(item.fileSize, FIREBASE_CONSTRAINTS.DOC_FILESIZE_MAX_LEN, '100 KB'),
+        version: clampString(item.version, FIREBASE_CONSTRAINTS.DOC_VERSION_MAX_LEN, 'Rev.01'),
+        uploadedBy: clampString(item.uploadedBy, FIREBASE_CONSTRAINTS.DOC_UPLOADER_MAX_LEN, 'วิศวกรโครงการ'),
+        uploadedDate: clampString(item.uploadedDate, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
+        systemType: clampString(item.systemType || 'All Systems', FIREBASE_CONSTRAINTS.DOC_SYSTEM_MAX_LEN, 'All Systems'),
+        notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteDocumentFromFirestore(rawProjectId: string, rawDocumentId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const projectId = sanitizeId(rawProjectId, 'proj');
+  const documentId = sanitizeId(rawDocumentId, 'doc');
+  const path = `projects/${projectId}/documents/${documentId}`;
+  try {
+    await deleteDoc(doc(db, 'projects', projectId, 'documents', documentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// Push all local commissioning records to Firestore
+export async function pushAllToFirestore(
+  projects: Project[],
+  equipmentList: Equipment[],
+  documentList: ProjectDocument[]
+): Promise<{ projectsCount: number; equipmentCount: number; documentsCount: number }> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('กรุณาเข้าสู่ระบบด้วย Google ก่อนซิงค์ข้อมูลขึ้น Firebase Firestore');
+  }
+
+  let projectsCount = 0;
+  let equipmentCount = 0;
+  let documentsCount = 0;
+
+  for (const proj of projects) {
+    await syncProjectToFirestore(proj);
+    projectsCount++;
+  }
+
+  for (const eq of equipmentList) {
+    const parentExists = projects.some((p) => sanitizeId(p.id, 'proj') === sanitizeId(eq.projectId, 'proj'));
+    if (parentExists) {
+      await syncEquipmentToFirestore(eq);
+      equipmentCount++;
+    }
+  }
+
+  for (const docItem of documentList) {
+    const parentExists = projects.some((p) => sanitizeId(p.id, 'proj') === sanitizeId(docItem.projectId, 'proj'));
+    if (parentExists) {
+      await syncDocumentToFirestore(docItem);
+      documentsCount++;
+    }
+  }
+
+  return { projectsCount, equipmentCount, documentsCount };
+}
+
+// Pull all commissioning records owned by current user from Firestore
+export async function pullAllFromFirestore(): Promise<{
+  projects: Project[];
+  equipment: Equipment[];
+  documents: ProjectDocument[];
+}> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('กรุณาเข้าสู่ระบบด้วย Google ก่อนดึงข้อมูลจาก Firebase Firestore');
+  }
+
+  const projects: Project[] = [];
+  const equipment: Equipment[] = [];
+  const documents: ProjectDocument[] = [];
+
+  const projectsPath = 'projects';
+  try {
+    const qProjects = query(collection(db, 'projects'), where('ownerId', '==', user.uid));
+    const projSnap = await getDocs(qProjects);
+
+    for (const projDoc of projSnap.docs) {
+      const pData = projDoc.data();
+      const projId = pData.id || projDoc.id;
+
+      projects.push({
+        id: projId,
+        projectName: pData.projectName || '',
+        clientName: pData.clientName || '',
+        installationSite: pData.installationSite || '',
+        projectCode: pData.projectCode || projId,
+        engineerName: pData.engineerName || '',
+        commissioningDate: pData.commissioningDate || '',
+        status: pData.status || 'Draft',
+        notes: pData.notes || '',
+        clickDoProjectId: pData.clickDoProjectId || undefined,
+        clickDoCustomerId: pData.clickDoCustomerId || undefined,
+        clickDoProjectCode: pData.clickDoProjectCode || undefined,
+        createdDate: pData.createdDate || new Date().toISOString().split('T')[0],
+        updatedDate: pData.updatedDate || new Date().toISOString().split('T')[0],
+      });
+
+      // Fetch Equipment subcollection
+      const eqPath = `projects/${projId}/equipment`;
+      try {
+        const qEq = query(
+          collection(db, 'projects', projId, 'equipment'),
+          where('ownerId', '==', user.uid),
+          where('projectId', '==', projId)
+        );
+        const eqSnap = await getDocs(qEq);
+        eqSnap.docs.forEach((eDoc) => {
+          const eData = eDoc.data();
+          equipment.push({
+            id: eData.id || eDoc.id,
+            projectId: eData.projectId || projId,
+            systemType: (eData.systemType as SystemType) || 'Other',
+            deviceType: eData.deviceType || '',
+            brand: eData.brand || '',
+            model: eData.model || '',
+            serialNumber: eData.serialNumber || '',
+            assetNumber: eData.assetNumber || '',
+            location: eData.location || '',
+            status: (eData.status as CommissionStatus) || 'Pending',
+            notes: eData.notes || '',
+          });
+        });
+      } catch (eqErr) {
+        handleFirestoreError(eqErr, OperationType.LIST, eqPath);
+      }
+
+      // Fetch Documents subcollection
+      const docPath = `projects/${projId}/documents`;
+      try {
+        const qDocs = query(
+          collection(db, 'projects', projId, 'documents'),
+          where('ownerId', '==', user.uid),
+          where('projectId', '==', projId)
+        );
+        const docSnap = await getDocs(qDocs);
+        docSnap.docs.forEach((dDoc) => {
+          const dData = dDoc.data();
+          documents.push({
+            id: dData.id || dDoc.id,
+            projectId: dData.projectId || projId,
+            documentCode: dData.documentCode || '',
+            title: dData.title || '',
+            fileType: (dData.fileType as DocumentFileType) || 'PDF',
+            category: (dData.category as DocumentCategory) || 'Other',
+            fileName: dData.fileName || '',
+            fileSize: dData.fileSize || '',
+            version: dData.version || 'Rev.01',
+            uploadedBy: dData.uploadedBy || '',
+            uploadedDate: dData.uploadedDate || '',
+            systemType: (dData.systemType as SystemType | 'All Systems') || 'All Systems',
+            notes: dData.notes || '',
+          });
+        });
+      } catch (docErr) {
+        handleFirestoreError(docErr, OperationType.LIST, docPath);
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, projectsPath);
+  }
+
+  return { projects, equipment, documents };
+}

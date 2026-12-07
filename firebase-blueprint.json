@@ -1,0 +1,386 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Engineering commissioning project record synced with Click Do and Firebase Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique project identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the project owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectName": {
+          "type": "string",
+          "description": "Name of the commissioning project",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Customer or client company name",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "installationSite": {
+          "type": "string",
+          "description": "Physical installation site location",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "projectCode": {
+          "type": "string",
+          "description": "Project reference code",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "engineerName": {
+          "type": "string",
+          "description": "Lead commissioning engineer name",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "commissioningDate": {
+          "type": "string",
+          "description": "ISO date string for commissioning",
+          "minLength": 0,
+          "maxLength": 50
+        },
+        "status": {
+          "type": "string",
+          "description": "Project lifecycle status",
+          "enum": ["Draft", "In Progress", "Commissioned", "Approved"],
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional project notes",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "clickDoProjectId": {
+          "type": "string",
+          "description": "Linked Click Do project ID",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "clickDoCustomerId": {
+          "type": "string",
+          "description": "Linked Click Do customer ID",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "clickDoProjectCode": {
+          "type": "string",
+          "description": "Linked Click Do project code",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdDate": {
+          "type": "string",
+          "description": "Creation date string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "updatedDate": {
+          "type": "string",
+          "description": "Last update date string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectName",
+        "clientName",
+        "installationSite",
+        "projectCode",
+        "engineerName",
+        "commissioningDate",
+        "status",
+        "notes",
+        "clickDoProjectId",
+        "clickDoCustomerId",
+        "clickDoProjectCode",
+        "createdDate",
+        "updatedDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EquipmentItem": {
+      "title": "EquipmentItem",
+      "description": "Project equipment record with 8-point details including device type, brand, model, serial number, asset number, installation location, photos, and remarks.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique equipment identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "Parent project identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "systemType": {
+          "type": "string",
+          "description": "Engineering system category",
+          "enum": ["CCTV", "Access Control", "Fire Alarm", "Network", "Management", "Other"],
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "deviceType": {
+          "type": "string",
+          "description": "1. Equipment type",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "brand": {
+          "type": "string",
+          "description": "2. Equipment brand",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "model": {
+          "type": "string",
+          "description": "3. Equipment model",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "serialNumber": {
+          "type": "string",
+          "description": "4. Serial number",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "assetNumber": {
+          "type": "string",
+          "description": "5. Optional asset number (ครุภัณฑ์)",
+          "minLength": 0,
+          "maxLength": 150
+        },
+        "location": {
+          "type": "string",
+          "description": "6. Installation point",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "description": "Commissioning test status",
+          "enum": ["Pending", "In Progress", "Passed", "Failed"],
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "description": "8. Equipment remarks",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "ownerId",
+        "systemType",
+        "deviceType",
+        "brand",
+        "model",
+        "serialNumber",
+        "assetNumber",
+        "location",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectDocumentItem": {
+      "title": "ProjectDocumentItem",
+      "description": "Project document repository item metadata for PDF, Word, and Excel files.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique document identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "Parent project identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "documentCode": {
+          "type": "string",
+          "description": "Document reference code",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "description": "Document title",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "fileType": {
+          "type": "string",
+          "description": "File format type (PDF, Word, Excel)",
+          "enum": ["PDF", "Word", "Excel"],
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "category": {
+          "type": "string",
+          "description": "Engineering document category",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original file name",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "fileSize": {
+          "type": "string",
+          "description": "Human-readable file size",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "version": {
+          "type": "string",
+          "description": "Document revision/version",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "uploadedBy": {
+          "type": "string",
+          "description": "Uploader or author name",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "uploadedDate": {
+          "type": "string",
+          "description": "Upload date string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "systemType": {
+          "type": "string",
+          "description": "Associated engineering system",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "description": "Document remarks",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "ownerId",
+        "documentCode",
+        "title",
+        "fileType",
+        "category",
+        "fileName",
+        "fileSize",
+        "version",
+        "uploadedBy",
+        "uploadedDate",
+        "systemType",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/Project"
+      },
+      "description": "Stores commissioning project records owned by authenticated engineers."
+    },
+    "/projects/{projectId}/equipment/{equipmentId}": {
+      "schema": {
+        "$ref": "#/entities/EquipmentItem"
+      },
+      "description": "Stores project equipment inventory items scoped under a parent project."
+    },
+    "/projects/{projectId}/documents/{documentId}": {
+      "schema": {
+        "$ref": "#/entities/ProjectDocumentItem"
+      },
+      "description": "Stores PDF, Word, and Excel project document records scoped under a parent project."
+    }
+  }
+}

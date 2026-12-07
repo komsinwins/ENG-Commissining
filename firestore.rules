@@ -1,0 +1,385 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isParentProjectOwner(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    function isParentProjectEditable(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.status != 'Approved';
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'projectName',
+          'clientName',
+          'installationSite',
+          'projectCode',
+          'engineerName',
+          'commissioningDate',
+          'status',
+          'notes',
+          'clickDoProjectId',
+          'clickDoCustomerId',
+          'clickDoProjectCode',
+          'createdDate',
+          'updatedDate',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'projectName',
+          'clientName',
+          'installationSite',
+          'projectCode',
+          'engineerName',
+          'commissioningDate',
+          'status',
+          'notes',
+          'clickDoProjectId',
+          'clickDoCustomerId',
+          'clickDoProjectCode',
+          'createdDate',
+          'updatedDate',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == projectId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 200 &&
+        data.clientName is string && data.clientName.size() <= 200 &&
+        data.installationSite is string && data.installationSite.size() <= 300 &&
+        data.projectCode is string && data.projectCode.size() >= 1 && data.projectCode.size() <= 100 &&
+        data.engineerName is string && data.engineerName.size() <= 200 &&
+        data.commissioningDate is string && data.commissioningDate.size() <= 50 &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
+        data.status in ['Draft', 'In Progress', 'Commissioned', 'Approved'] &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.clickDoProjectId is string && data.clickDoProjectId.size() <= 128 &&
+        data.clickDoCustomerId is string && data.clickDoCustomerId.size() <= 128 &&
+        data.clickDoProjectCode is string && data.clickDoProjectCode.size() <= 128 &&
+        data.createdDate is string && data.createdDate.size() >= 1 && data.createdDate.size() <= 50 &&
+        data.updatedDate is string && data.updatedDate.size() >= 1 && data.updatedDate.size() <= 50 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidEquipmentItem(data, projectId, equipmentId) {
+      return data.keys().hasAll([
+          'id',
+          'projectId',
+          'ownerId',
+          'systemType',
+          'deviceType',
+          'brand',
+          'model',
+          'serialNumber',
+          'assetNumber',
+          'location',
+          'status',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'projectId',
+          'ownerId',
+          'systemType',
+          'deviceType',
+          'brand',
+          'model',
+          'serialNumber',
+          'assetNumber',
+          'location',
+          'status',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == equipmentId &&
+        isValidId(data.projectId) &&
+        data.projectId == projectId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.systemType is string && data.systemType.size() >= 1 && data.systemType.size() <= 40 &&
+        data.systemType in ['CCTV', 'Access Control', 'Fire Alarm', 'Network', 'Management', 'Other'] &&
+        data.deviceType is string && data.deviceType.size() >= 1 && data.deviceType.size() <= 200 &&
+        data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 150 &&
+        data.model is string && data.model.size() >= 1 && data.model.size() <= 150 &&
+        data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 150 &&
+        data.assetNumber is string && data.assetNumber.size() <= 150 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 300 &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
+        data.status in ['Pending', 'In Progress', 'Passed', 'Failed'] &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidProjectDocumentItem(data, projectId, documentId) {
+      return data.keys().hasAll([
+          'id',
+          'projectId',
+          'ownerId',
+          'documentCode',
+          'title',
+          'fileType',
+          'category',
+          'fileName',
+          'fileSize',
+          'version',
+          'uploadedBy',
+          'uploadedDate',
+          'systemType',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'projectId',
+          'ownerId',
+          'documentCode',
+          'title',
+          'fileType',
+          'category',
+          'fileName',
+          'fileSize',
+          'version',
+          'uploadedBy',
+          'uploadedDate',
+          'systemType',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == documentId &&
+        isValidId(data.projectId) &&
+        data.projectId == projectId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.documentCode is string && data.documentCode.size() >= 1 && data.documentCode.size() <= 100 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.fileType is string && data.fileType.size() >= 1 && data.fileType.size() <= 20 &&
+        data.fileType in ['PDF', 'Word', 'Excel'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 100 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255 &&
+        data.fileSize is string && data.fileSize.size() >= 1 && data.fileSize.size() <= 50 &&
+        data.version is string && data.version.size() >= 1 && data.version.size() <= 50 &&
+        data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 150 &&
+        data.uploadedDate is string && data.uploadedDate.size() >= 1 && data.uploadedDate.size() <= 50 &&
+        data.systemType is string && data.systemType.size() >= 1 && data.systemType.size() <= 60 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // 4. Collection Rules: /projects/{projectId}
+    match /projects/{projectId} {
+      allow get: if isEmailVerified() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isEmailVerified() && existing().ownerId == request.auth.uid;
+
+      allow create: if isEmailVerified() &&
+        isValidId(projectId) &&
+        isValidProject(incoming(), projectId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isEmailVerified() &&
+        isValidId(projectId) &&
+        isValidProject(incoming(), projectId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdDate == existing().createdDate &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status != 'Approved' && (
+          // Action 1: Update Project Details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectName',
+            'clientName',
+            'installationSite',
+            'projectCode',
+            'engineerName',
+            'commissioningDate',
+            'status',
+            'notes',
+            'clickDoProjectId',
+            'clickDoCustomerId',
+            'clickDoProjectCode',
+            'updatedDate',
+            'updatedAt'
+          ]) ||
+          // Action 2: Status Transition Only
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'updatedDate',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isEmailVerified() &&
+        isValidId(projectId) &&
+        existing().ownerId == request.auth.uid;
+
+      // 5. Subcollection Rules: /projects/{projectId}/equipment/{equipmentId}
+      match /equipment/{equipmentId} {
+        allow get: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(equipmentId) &&
+          existing().ownerId == request.auth.uid &&
+          isParentProjectOwner(projectId);
+
+        allow list: if isEmailVerified() &&
+          existing().ownerId == request.auth.uid &&
+          existing().projectId == projectId;
+
+        allow create: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(equipmentId) &&
+          isValidEquipmentItem(incoming(), projectId, equipmentId) &&
+          incoming().createdAt == request.time &&
+          isParentProjectEditable(projectId);
+
+        allow update: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(equipmentId) &&
+          isValidEquipmentItem(incoming(), projectId, equipmentId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().id == existing().id &&
+          incoming().projectId == existing().projectId &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status != 'Passed' &&
+          isParentProjectEditable(projectId) && (
+            // Action 1: Update Equipment Specification & Location
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'systemType',
+              'deviceType',
+              'brand',
+              'model',
+              'serialNumber',
+              'assetNumber',
+              'location',
+              'status',
+              'notes',
+              'updatedAt'
+            ]) ||
+            // Action 2: Update Commissioning Test Status Only
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'notes',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(equipmentId) &&
+          existing().ownerId == request.auth.uid &&
+          isParentProjectEditable(projectId);
+      }
+
+      // 6. Subcollection Rules: /projects/{projectId}/documents/{documentId}
+      match /documents/{documentId} {
+        allow get: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(documentId) &&
+          existing().ownerId == request.auth.uid &&
+          isParentProjectOwner(projectId);
+
+        allow list: if isEmailVerified() &&
+          existing().ownerId == request.auth.uid &&
+          existing().projectId == projectId;
+
+        allow create: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(documentId) &&
+          isValidProjectDocumentItem(incoming(), projectId, documentId) &&
+          incoming().createdAt == request.time &&
+          isParentProjectEditable(projectId);
+
+        allow update: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(documentId) &&
+          isValidProjectDocumentItem(incoming(), projectId, documentId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().id == existing().id &&
+          incoming().projectId == existing().projectId &&
+          incoming().createdAt == existing().createdAt &&
+          isParentProjectEditable(projectId) && (
+            // Action 1: Update Document Metadata & Revision
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'documentCode',
+              'title',
+              'fileType',
+              'category',
+              'fileName',
+              'fileSize',
+              'version',
+              'uploadedBy',
+              'uploadedDate',
+              'systemType',
+              'notes',
+              'updatedAt'
+            ]) ||
+            // Action 2: Update Notes & Version Only
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'version',
+              'notes',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isEmailVerified() &&
+          isValidId(projectId) &&
+          isValidId(documentId) &&
+          existing().ownerId == request.auth.uid &&
+          isParentProjectEditable(projectId);
+      }
+    }
+  }
+}

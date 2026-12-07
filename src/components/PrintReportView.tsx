@@ -1,0 +1,1326 @@
+import React, { useState } from 'react';
+import {
+  Printer,
+  ArrowLeft,
+  ShieldCheck,
+  Cpu,
+  Network,
+  Globe,
+  Camera,
+  Server,
+  KeyRound,
+  Flame,
+  Image as ImageIcon,
+  CheckSquare,
+  Square,
+  SlidersHorizontal,
+  FileText,
+} from 'lucide-react';
+import {
+  Project,
+  Equipment,
+  VlanIpRange,
+  IpSetting,
+  CctvConfig,
+  CctvHandoverItem,
+  RecorderConfig,
+  AccessControlConfig,
+  AccessControlHandoverItem,
+  FireAlarmConfig,
+  NetworkSwitchItem,
+} from '../types';
+import { StorageService } from '../services/storageService';
+
+interface PrintReportViewProps {
+  project: Project;
+  equipmentList: Equipment[];
+  vlanList: VlanIpRange[];
+  ipSettingList: IpSetting[];
+  cctvList: CctvConfig[];
+  recorderList: RecorderConfig[];
+  accessControlList: AccessControlConfig[];
+  accessControlHandoverList?: AccessControlHandoverItem[];
+  fireAlarmList?: FireAlarmConfig[];
+  networkSwitchList?: NetworkSwitchItem[];
+  onBack: () => void;
+}
+
+export const PrintReportView: React.FC<PrintReportViewProps> = ({
+  project,
+  equipmentList,
+  vlanList,
+  ipSettingList,
+  cctvList,
+  recorderList,
+  accessControlList,
+  accessControlHandoverList,
+  fireAlarmList = [],
+  networkSwitchList,
+  onBack,
+}) => {
+  const [selectedTables, setSelectedTables] = useState({
+    equipment: true,
+    vlan: true,
+    ipSettings: true,
+    cctv: true,
+    recorders: true,
+    accessControl: true,
+    accessControlHandover: true,
+    fireAlarm: true,
+    networkSwitch: true,
+    photosAnnex: true,
+  });
+
+  const [includeSignatures, setIncludeSignatures] = useState(true);
+  const [includeSummary, setIncludeSummary] = useState(true);
+  const [showAssetNumber, setShowAssetNumber] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('commissioning_show_asset_number');
+      return saved !== null ? JSON.parse(saved) : true;
+    } catch {
+      return true;
+    }
+  });
+  const [isFilterOpen, setIsFilterOpen] = useState(true);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const toggleTable = (key: keyof typeof selectedTables) => {
+    setSelectedTables((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const selectAllTables = () => {
+    setSelectedTables({
+      equipment: true,
+      vlan: true,
+      ipSettings: true,
+      cctv: true,
+      recorders: true,
+      accessControl: true,
+      accessControlHandover: true,
+      fireAlarm: true,
+      networkSwitch: true,
+      photosAnnex: true,
+    });
+  };
+
+  const deselectAllTables = () => {
+    setSelectedTables({
+      equipment: false,
+      vlan: false,
+      ipSettings: false,
+      cctv: false,
+      recorders: false,
+      accessControl: false,
+      accessControlHandover: false,
+      fireAlarm: false,
+      networkSwitch: false,
+      photosAnnex: false,
+    });
+  };
+
+  const activeTableCount = Object.values(selectedTables).filter(Boolean).length;
+
+  const passedCount = equipmentList.filter((e) => e.status === 'Passed').length;
+  const totalCount = equipmentList.length;
+  const passPercent = totalCount > 0 ? Math.round((passedCount / totalCount) * 100) : 0;
+
+  const equipmentPhotosCount = equipmentList.filter((e) => e.beforeImage || e.afterImage).length;
+
+  // Track dynamic section numbering for the report
+  let sectionCounter = 1;
+
+  return (
+    <div className="min-h-screen bg-slate-100 p-4 sm:p-8 text-slate-900 print:p-0 print:bg-white print:text-black">
+      {/* Top Control Bar & Table Selector (Hidden when printing) */}
+      <div className="max-w-5xl mx-auto mb-6 print:hidden space-y-3">
+        {/* Header Action Bar */}
+        <div className="bg-slate-950 text-white p-4 rounded-2xl shadow-xl border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <button
+            onClick={onBack}
+            className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-bold text-slate-200 transition-colors flex items-center gap-2 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>กลับสู่หน้าหลัก</span>
+          </button>
+
+          <div className="text-center">
+            <div className="text-xs font-extrabold text-blue-400 flex items-center justify-center gap-1.5">
+              <FileText className="w-4 h-4" />
+              <span>SYSTEM COMMISSIONING & ACCEPTANCE REPORT</span>
+            </div>
+            <div className="text-xs text-slate-400">{project.projectName}</div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setIsFilterOpen(!isFilterOpen)}
+              className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                isFilterOpen
+                  ? 'bg-blue-600/30 border-blue-500/50 text-blue-300'
+                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>เลือกตาราง ({activeTableCount}/8)</span>
+            </button>
+
+            <button
+              onClick={handlePrint}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-extrabold transition-all shadow-md flex items-center gap-2 border border-emerald-500 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>สั่งพิมพ์รายงาน (Print / Save PDF)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Interactive Table Selection Panel */}
+        {isFilterOpen && (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-white shadow-xl animate-in fade-in duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3 mb-3">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-blue-400" />
+                <span className="text-xs font-bold text-slate-100">
+                  เลือกหมวดหมู่ตารางที่จะให้แสดงในรายงานส่งมอบ
+                </span>
+                <span className="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full font-mono border border-blue-500/30">
+                  เลือกอยู่ {activeTableCount} จาก 8 ตาราง
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={selectAllTables}
+                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-blue-300 text-[11px] font-bold rounded-lg border border-slate-700 transition-colors cursor-pointer"
+                >
+                  เลือกทั้งหมด
+                </button>
+                <button
+                  type="button"
+                  onClick={deselectAllTables}
+                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 text-[11px] font-bold rounded-lg border border-slate-700 transition-colors cursor-pointer"
+                >
+                  ยกเลิกทั้งหมด
+                </button>
+              </div>
+            </div>
+
+            {/* Grid of Table Checkboxes */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+              {/* 1. Equipment */}
+              <button
+                type="button"
+                onClick={() => toggleTable('equipment')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.equipment
+                    ? 'bg-blue-950/70 border-blue-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.equipment ? (
+                    <CheckSquare className="w-4 h-4 text-blue-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <Cpu className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                  <span className="font-semibold truncate">1. รายการอุปกรณ์</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {equipmentList.length}
+                </span>
+              </button>
+
+              {/* 2. VLAN */}
+              <button
+                type="button"
+                onClick={() => toggleTable('vlan')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.vlan
+                    ? 'bg-indigo-950/70 border-indigo-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.vlan ? (
+                    <CheckSquare className="w-4 h-4 text-indigo-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <Network className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span className="font-semibold truncate">2. ช่วง IP & VLAN</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {vlanList.length}
+                </span>
+              </button>
+
+              {/* 3. IP Settings */}
+              <button
+                type="button"
+                onClick={() => toggleTable('ipSettings')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.ipSettings
+                    ? 'bg-emerald-950/70 border-emerald-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.ipSettings ? (
+                    <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="font-semibold truncate">3. ตั้งค่า IP & MAC</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {ipSettingList.length}
+                </span>
+              </button>
+
+              {/* 4. CCTV */}
+              <button
+                type="button"
+                onClick={() => toggleTable('cctv')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.cctv
+                    ? 'bg-sky-950/70 border-sky-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.cctv ? (
+                    <CheckSquare className="w-4 h-4 text-sky-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <Camera className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span className="font-semibold truncate">4. กล้อง CCTV</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {cctvList.length}
+                </span>
+              </button>
+
+              {/* 5. Recorders */}
+              <button
+                type="button"
+                onClick={() => toggleTable('recorders')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.recorders
+                    ? 'bg-purple-950/70 border-purple-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.recorders ? (
+                    <CheckSquare className="w-4 h-4 text-purple-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <Server className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                  <span className="font-semibold truncate">5. เครื่องบันทึก</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {recorderList.length}
+                </span>
+              </button>
+
+              {/* 6. Access Control */}
+              <button
+                type="button"
+                onClick={() => toggleTable('accessControl')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.accessControl
+                    ? 'bg-amber-950/70 border-amber-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.accessControl ? (
+                    <CheckSquare className="w-4 h-4 text-amber-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <KeyRound className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="font-semibold truncate">6. Access Control</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {accessControlList.length}
+                </span>
+              </button>
+
+              {/* 6.1 Access Control Handover */}
+              <button
+                type="button"
+                onClick={() => toggleTable('accessControlHandover')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.accessControlHandover
+                    ? 'bg-amber-950/70 border-amber-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.accessControlHandover ? (
+                    <CheckSquare className="w-4 h-4 text-amber-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="font-semibold truncate">6.1 ส่งมอบ Access</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {(accessControlHandoverList || StorageService.getAccessControlHandovers(project.id)).length}
+                </span>
+              </button>
+
+              {/* 7. Fire Alarm */}
+              <button
+                type="button"
+                onClick={() => toggleTable('fireAlarm')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.fireAlarm
+                    ? 'bg-rose-950/70 border-rose-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.fireAlarm ? (
+                    <CheckSquare className="w-4 h-4 text-rose-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <span className="font-semibold truncate">7. Fire Alarm</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {fireAlarmList.length}
+                </span>
+              </button>
+
+              {/* 8. Network Switch */}
+              <button
+                type="button"
+                onClick={() => toggleTable('networkSwitch')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.networkSwitch
+                    ? 'bg-cyan-950/70 border-cyan-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.networkSwitch ? (
+                    <CheckSquare className="w-4 h-4 text-cyan-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <Network className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="font-semibold truncate">8. Network Switch</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {(networkSwitchList || StorageService.getNetworkSwitches(project.id)).length}
+                </span>
+              </button>
+
+              {/* 8. Photo Evidence Annex */}
+              <button
+                type="button"
+                onClick={() => toggleTable('photosAnnex')}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition-all text-left cursor-pointer ${
+                  selectedTables.photosAnnex
+                    ? 'bg-teal-950/70 border-teal-500/60 text-white'
+                    : 'bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-2 truncate">
+                  {selectedTables.photosAnnex ? (
+                    <CheckSquare className="w-4 h-4 text-teal-400 shrink-0" />
+                  ) : (
+                    <Square className="w-4 h-4 text-slate-600 shrink-0" />
+                  )}
+                  <ImageIcon className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                  <span className="font-semibold truncate">8. รูปถ่ายก่อน/หลัง</span>
+                </div>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
+                  {equipmentPhotosCount}
+                </span>
+              </button>
+            </div>
+
+            {/* Secondary Options */}
+            <div className="flex flex-wrap items-center gap-6 mt-3 pt-3 border-t border-slate-800/80 text-xs text-slate-300">
+              <label className="flex items-center gap-2 cursor-pointer hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={includeSummary}
+                  onChange={(e) => setIncludeSummary(e.target.checked)}
+                  className="rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>แสดงกล่องสรุปข้อมูลโครงการ (Project Summary Banner)</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={includeSignatures}
+                  onChange={(e) => setIncludeSignatures(e.target.checked)}
+                  className="rounded text-blue-600 focus:ring-blue-500"
+                />
+                <span>แสดงบล็อกลงนามรับรอง (Commissioning Sign-Off)</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={showAssetNumber}
+                  onChange={(e) => {
+                    setShowAssetNumber(e.target.checked);
+                    try {
+                      localStorage.setItem('commissioning_show_asset_number', JSON.stringify(e.target.checked));
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>แสดงคอลัมน์หมายเลขครุภัณฑ์ (Asset Number)</span>
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Printable Paper Document Sheet */}
+      <div className="max-w-5xl mx-auto bg-white p-8 sm:p-12 shadow-xl border border-slate-200 rounded-2xl print:shadow-none print:border-none print:p-0 print:rounded-none font-sans">
+        {/* Document Header */}
+        <div className="border-b-2 border-slate-900 pb-6 mb-6 flex justify-between items-start">
+          <div>
+            <div className="flex items-center gap-2 text-slate-900 font-extrabold text-xl tracking-tight">
+              <ShieldCheck className="w-6 h-6 text-blue-700 print:text-black" />
+              <span>SYSTEM COMMISSIONING & ACCEPTANCE REPORT</span>
+            </div>
+            <p className="text-xs text-slate-600 mt-1 font-semibold">
+              รายงานผลการตั้งค่าอุปกรณ์ในโครงการ
+            </p>
+          </div>
+
+          <div className="text-right">
+            <div className="text-sm font-mono font-bold text-slate-900">{project.projectCode}</div>
+            <span className="inline-block mt-2 px-2.5 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-full border border-emerald-300 print:border-black print:text-black">
+              ผลรวม: Passed {passPercent}%
+            </span>
+          </div>
+        </div>
+
+        {/* Project Info Block */}
+        {includeSummary && (
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-6 text-xs grid grid-cols-2 sm:grid-cols-3 gap-4 print:bg-slate-100 print:border-slate-300">
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">ชื่อโครงการ:</span>
+              <span className="font-bold text-slate-900 text-sm">{project.projectName}</span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                บริษัทลูกค้า / เจ้าของ:
+              </span>
+              <span className="font-bold text-slate-900">{project.clientName || '-'}</span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                สถานที่ติดตั้ง:
+              </span>
+              <span className="font-semibold text-slate-800">{project.installationSite || '-'}</span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                วิศวกรผู้ทดสอบ:
+              </span>
+              <span className="font-semibold text-slate-800">{project.engineerName || '-'}</span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                สถานะโครงการ:
+              </span>
+              <span className="font-bold text-blue-800">{project.status}</span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                จำนวนตารางในรายงาน:
+              </span>
+              <span className="font-bold text-slate-900 font-mono">{activeTableCount} ตาราง</span>
+            </div>
+          </div>
+        )}
+
+        {/* Empty selection notice */}
+        {activeTableCount === 0 && (
+          <div className="py-12 px-4 text-center border-2 border-dashed border-slate-300 rounded-xl my-6 bg-slate-50">
+            <SlidersHorizontal className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+            <p className="font-bold text-slate-700 text-sm">ยังไม่ได้เลือกตารางที่จะแสดงในรายงาน</p>
+            <p className="text-xs text-slate-500 mt-1">
+              กรุณาเลือกอย่างน้อย 1 หมวดหมู่จากแผงควบคุมด้านบนเพื่อพิมพ์รายงาน
+            </p>
+            <button
+              onClick={selectAllTables}
+              className="mt-3 px-4 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-500 cursor-pointer"
+            >
+              เลือกตารางทั้งหมด
+            </button>
+          </div>
+        )}
+
+        {/* Section 1: Equipment Inventory */}
+        {selectedTables.equipment && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ตารางรายการอุปกรณ์ในโครงการ (Project Equipment Inventory)
+            </h2>
+            <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
+                  <th className="p-2 border-r border-slate-300 text-center">#</th>
+                  <th className="p-2 border-r border-slate-300">1. ประเภทอุปกรณ์</th>
+                  <th className="p-2 border-r border-slate-300">2. ยี่ห้อ</th>
+                  <th className="p-2 border-r border-slate-300">3. รุ่น</th>
+                  <th className="p-2 border-r border-slate-300">4. หมายเลขซีเรียลนัมเบอร์</th>
+                  {showAssetNumber && (
+                    <th className="p-2 border-r border-slate-300">5. หมายเลขครุภัณฑ์</th>
+                  )}
+                  <th className="p-2 border-r border-slate-300">6. จุดติดตั้งของอุปกรณ์</th>
+                  <th className="p-2 border-r border-slate-300 text-center">7.1 ก่อนติดตั้ง</th>
+                  <th className="p-2 border-r border-slate-300 text-center">7.2 หลังติดตั้ง</th>
+                  <th className="p-2 border-r border-slate-300">8. หมายเหตุ</th>
+                  <th className="p-2">สถานะ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {equipmentList.map((item, idx) => (
+                  <tr key={item.id} className="border-b border-slate-200">
+                    <td className="p-2 border-r border-slate-200 text-center font-mono">{idx + 1}</td>
+                    <td className="p-2 border-r border-slate-200">
+                      <span className="font-semibold">{item.deviceType}</span>
+                      <span className="block text-[9px] text-slate-500">({item.systemType})</span>
+                    </td>
+                    <td className="p-2 border-r border-slate-200 font-bold">{item.brand || '-'}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono">{item.model || '-'}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono font-bold">{item.serialNumber || '-'}</td>
+                    {showAssetNumber && (
+                      <td className="p-2 border-r border-slate-200 font-mono">{item.assetNumber || '-'}</td>
+                    )}
+                    <td className="p-2 border-r border-slate-200">{item.location || '-'}</td>
+                    <td className="p-2 border-r border-slate-200 text-[10px] text-center font-bold">
+                      {item.beforeImage ? (
+                        <img
+                          src={item.beforeImage}
+                          alt="7.1 ก่อนติดตั้ง"
+                          className="w-12 h-9 object-cover mx-auto rounded border border-slate-300"
+                        />
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="p-2 border-r border-slate-200 text-[10px] text-center font-bold">
+                      {item.afterImage ? (
+                        <img
+                          src={item.afterImage}
+                          alt="7.2 หลังติดตั้ง"
+                          className="w-12 h-9 object-cover mx-auto rounded border border-slate-300"
+                        />
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="p-2 border-r border-slate-200">{item.notes || '-'}</td>
+                    <td className="p-2 font-bold">{item.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Section 2: VLAN & IP Range Scheme */}
+        {selectedTables.vlan && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ตารางกำหนดช่วง IP Address และ VLAN ของแต่ละระบบ
+            </h2>
+            <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
+                  <th className="p-2 border-r border-slate-300">VLAN ID</th>
+                  <th className="p-2 border-r border-slate-300">ชื่อ VLAN</th>
+                  <th className="p-2 border-r border-slate-300">ระบบ</th>
+                  <th className="p-2 border-r border-slate-300">Network Subnet</th>
+                  <th className="p-2 border-r border-slate-300">ช่วง IP (Start - End)</th>
+                  <th className="p-2">Gateway</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vlanList.map((item) => (
+                  <tr key={item.id} className="border-b border-slate-200">
+                    <td className="p-2 border-r border-slate-200 font-mono font-bold">
+                      {item.vlanId}
+                    </td>
+                    <td className="p-2 border-r border-slate-200 font-semibold">{item.vlanName}</td>
+                    <td className="p-2 border-r border-slate-200">{item.systemType}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono">{item.networkSubnet}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono">
+                      {item.ipRangeStart} - {item.ipRangeEnd}
+                    </td>
+                    <td className="p-2 font-mono">{item.gateway}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Section 3: IP Settings */}
+        {selectedTables.ipSettings && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ตารางการตั้งค่า IP Address และ MAC Address
+            </h2>
+            <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
+                  <th className="p-2 border-r border-slate-300">อุปกรณ์</th>
+                  <th className="p-2 border-r border-slate-300">MAC Address</th>
+                  <th className="p-2 border-r border-slate-300">IP Address</th>
+                  <th className="p-2 border-r border-slate-300">Subnet Mask</th>
+                  <th className="p-2 border-r border-slate-300">Gateway</th>
+                  <th className="p-2">VLAN / Port</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ipSettingList.slice(0, 20).map((item) => (
+                  <tr key={item.id} className="border-b border-slate-200">
+                    <td className="p-2 border-r border-slate-200 font-semibold">{item.deviceName}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono">{item.macAddress}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-900">
+                      {item.ipAddress}
+                    </td>
+                    <td className="p-2 border-r border-slate-200 font-mono">{item.subnetMask}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono">{item.gateway}</td>
+                    <td className="p-2 font-mono">{item.vlanId} {item.switchPort}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Section 4: CCTV Cameras */}
+        {selectedTables.cctv && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ตารางตั้งค่ากล้อง CCTV ({cctvList.length} รายการ)
+            </h2>
+            <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                  <th className="p-2 border-r border-slate-300">กล้อง</th>
+                  <th className="p-2 border-r border-slate-300">IP Address</th>
+                  <th className="p-2 border-r border-slate-300">ความละเอียด</th>
+                  <th className="p-2 border-r border-slate-300">FPS / Bitrate</th>
+                  <th className="p-2 border-r border-slate-300">จุดติดตั้ง</th>
+                  <th className="p-2">ผลการทดสอบ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cctvList.map((c) => (
+                  <tr key={c.id} className="border-b border-slate-200">
+                    <td className="p-2 border-r border-slate-200 font-bold">{c.cameraId} - {c.cameraName}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-900">{c.ipAddress}</td>
+                    <td className="p-2 border-r border-slate-200">{c.resolution}</td>
+                    <td className="p-2 border-r border-slate-200 font-mono">{c.fps}fps / {c.bitrateKbps}Kbps</td>
+                    <td className="p-2 border-r border-slate-200">{c.location}</td>
+                    <td className="p-2 font-bold">{c.commissionStatus}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Section 5: Recorders & Channels */}
+        {selectedTables.recorders && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ตารางการตั้งค่าเครื่องบันทึก NVR/DVR และรายละเอียดช่องสัญญาณ (Recorder & Channel Configuration)
+            </h2>
+            <div className="overflow-x-auto mb-3">
+              <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+                <thead>
+                  <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
+                    <th className="p-2 border-r border-slate-300">เครื่องบันทึก</th>
+                    <th className="p-2 border-r border-slate-300">ยี่ห้อ / รุ่น</th>
+                    <th className="p-2 border-r border-slate-300">IP Address</th>
+                    <th className="p-2 border-r border-slate-300">ความจุช่อง (Used/Total)</th>
+                    <th className="p-2 border-r border-slate-300">HDD / RAID</th>
+                    <th className="p-2 border-r border-slate-300">เป้าหมายเก็บบันทึก</th>
+                    <th className="p-2">สถานะ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recorderList.map((rec) => (
+                    <tr key={rec.id} className="border-b border-slate-200">
+                      <td className="p-2 border-r border-slate-200 font-bold">{rec.recorderName}</td>
+                      <td className="p-2 border-r border-slate-200">{rec.brand} {rec.model}</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-800">{rec.ipAddress}</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold">{rec.usedChannels} / {rec.totalChannels} Ch</td>
+                      <td className="p-2 border-r border-slate-200">{rec.hddInfo} ({rec.raidType})</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold">{rec.retentionDaysGoal} วัน</td>
+                      <td className="p-2 font-bold">{rec.commissionStatus}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Detailed Channel Mapping for Recorders */}
+            {recorderList.some((r) => r.channelDetails && r.channelDetails.length > 0) && (
+              <div className="space-y-3 pl-2 border-l-2 border-blue-600">
+                {recorderList
+                  .filter((r) => r.channelDetails && r.channelDetails.length > 0)
+                  .map((rec) => (
+                    <div key={'ch-map-' + rec.id} className="bg-slate-50/80 p-2 border border-slate-300 rounded-xs">
+                      <div className="text-[10px] font-bold text-slate-800 mb-1 flex items-center justify-between">
+                        <span>ผังรายละเอียดช่องสัญญาณ: {rec.recorderName} ({rec.channelDetails?.length} ช่อง)</span>
+                        <span className="font-mono text-slate-500">IP: {rec.ipAddress}</span>
+                      </div>
+                      <table className="w-full text-left text-[9px] border-collapse border border-slate-300 bg-white">
+                        <thead>
+                          <tr className="bg-slate-100 font-bold border-b border-slate-300 text-slate-800">
+                            <th className="p-1 border-r border-slate-300">CH #</th>
+                            <th className="p-1 border-r border-slate-300">ชื่อช่อง / กล้อง</th>
+                            <th className="p-1 border-r border-slate-300">IP Address กล้อง</th>
+                            <th className="p-1 border-r border-slate-300">ความละเอียด</th>
+                            <th className="p-1 border-r border-slate-300">การบันทึก</th>
+                            <th className="p-1 border-r border-slate-300">สถานะ</th>
+                            <th className="p-1">หมายเหตุ</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rec.channelDetails?.map((ch) => (
+                            <tr key={'ch-' + ch.channelNo} className="border-b border-slate-200">
+                              <td className="p-1 border-r border-slate-200 font-mono font-bold text-blue-900">CH-{ch.channelNo < 10 ? '0' + ch.channelNo : ch.channelNo}</td>
+                              <td className="p-1 border-r border-slate-200 font-bold">{ch.channelName}</td>
+                              <td className="p-1 border-r border-slate-200 font-mono text-blue-800">{ch.cameraIp || '-'}</td>
+                              <td className="p-1 border-r border-slate-200">{ch.resolution || '-'}</td>
+                              <td className="p-1 border-r border-slate-200">{ch.recordingMode || '-'}</td>
+                              <td className="p-1 border-r border-slate-200 font-bold">{ch.status || 'Connected'}</td>
+                              <td className="p-1">{ch.notes || '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Section 6: Access Control */}
+        {selectedTables.accessControl && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ตารางตั้งค่า Access Control ({accessControlList.length} ประตู)
+            </h2>
+            <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                  <th className="p-2 border-r border-slate-300">ชื่อประตู / โซน</th>
+                  <th className="p-2 border-r border-slate-300">Controller IP / Port</th>
+                  <th className="p-2 border-r border-slate-300">Reader / Lock</th>
+                  <th className="p-2 border-r border-slate-300 text-center">Fire Interlock</th>
+                  <th className="p-2">ผลการทดสอบ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accessControlList.map((a) => (
+                  <tr key={a.id} className="border-b border-slate-200">
+                    <td className="p-2 border-r border-slate-200 font-bold">{a.doorName} ({a.zone})</td>
+                    <td className="p-2 border-r border-slate-200 font-mono">{a.controllerIp} (Port {a.doorNo})</td>
+                    <td className="p-2 border-r border-slate-200">
+                      {a.readerType} / {a.lockType}
+                    </td>
+                    <td className="p-2 border-r border-slate-200 text-center font-bold text-red-700">
+                      {a.fireAlarmInterlock ? 'ปลดล็อกอัตโนมัติ (Active)' : 'ไม่มี'}
+                    </td>
+                    <td className="p-2 font-bold">{a.commissionStatus}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Section 6.1: Access Control Handover Documentation */}
+        {selectedTables.accessControlHandover && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ตารางส่งมอบงานระบบ Access Control (ACCESS CONTROL HANDOVER REPORT)
+            </h2>
+            <div className="overflow-x-auto mb-3">
+              <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+                <thead>
+                  <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                    <th className="p-2 border-r border-slate-300">ประตู #</th>
+                    <th className="p-2 border-r border-slate-300">ชื่อประตู / สถานที่</th>
+                    <th className="p-2 border-r border-slate-300">Controller & IP</th>
+                    <th className="p-2 border-r border-slate-300">หัวอ่าน / กลอน</th>
+                    <th className="p-2 border-r border-slate-300">สถานะส่งมอบ</th>
+                    <th className="p-2 border-r border-slate-300">รูปภาพประกอบ</th>
+                    <th className="p-2">รายละเอียดตรวจรับ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(accessControlHandoverList || StorageService.getAccessControlHandovers(project.id)).map((item) => (
+                    <tr key={item.id} className="border-b border-slate-200">
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold text-amber-900">{item.doorNumber}</td>
+                      <td className="p-2 border-r border-slate-200 font-bold">
+                        {item.doorName}
+                        <span className="block text-[10px] font-normal text-slate-500">{item.location}</span>
+                      </td>
+                      <td className="p-2 border-r border-slate-200 font-mono text-xs">{item.controllerInfo || '-'}</td>
+                      <td className="p-2 border-r border-slate-200 text-xs">
+                        {item.readerType || '-'} / {item.lockType || '-'}
+                      </td>
+                      <td className="p-2 border-r border-slate-200 font-bold">{item.handoverStatus}</td>
+                      <td className="p-2 border-r border-slate-200">
+                        {(() => {
+                          const photos = [
+                            item.readerImage || item.installationImage,
+                            item.lockImage || item.lockControllerImage,
+                            item.exitButtonImage,
+                            item.controllerImage,
+                            item.doorOverviewImage,
+                            item.wiringImage,
+                          ].filter(Boolean);
+                          return (
+                            <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">
+                              {photos.length} / 6 รูป
+                            </span>
+                          );
+                        })()}
+                      </td>
+                      <td className="p-2 text-xs">{item.details || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Photo Annex for Access Control Handover (6 Equipment Photos per Door) */}
+            {(accessControlHandoverList || StorageService.getAccessControlHandovers(project.id)).some((item) =>
+              [
+                item.readerImage,
+                item.lockImage,
+                item.exitButtonImage,
+                item.controllerImage,
+                item.doorOverviewImage,
+                item.wiringImage,
+                item.installationImage,
+                item.lockControllerImage,
+              ].some(Boolean)
+            ) && (
+              <div className="space-y-4 mt-4">
+                <div className="text-[11px] font-bold text-slate-800 uppercase tracking-wide border-b border-slate-300 pb-1">
+                  ภาพถ่ายส่งมอบงานอุปกรณ์ Access Control (6 รูปต่อ 1 ประตู - 16:9 Aspect Ratio):
+                </div>
+                <div className="space-y-4">
+                  {(accessControlHandoverList || StorageService.getAccessControlHandovers(project.id))
+                    .filter((item) =>
+                      [
+                        item.readerImage,
+                        item.lockImage,
+                        item.exitButtonImage,
+                        item.controllerImage,
+                        item.doorOverviewImage,
+                        item.wiringImage,
+                        item.installationImage,
+                        item.lockControllerImage,
+                      ].some(Boolean)
+                    )
+                    .map((item) => {
+                      const slots = [
+                        { label: '1. หัวอ่าน Reader', img: item.readerImage || item.installationImage },
+                        { label: '2. กลอน EM Lock', img: item.lockImage || item.lockControllerImage },
+                        { label: '3. ปุ่มกด Exit Switch', img: item.exitButtonImage },
+                        { label: '4. ตู้ Controller', img: item.controllerImage },
+                        { label: '5. มุมมองประตูภาพรวม', img: item.doorOverviewImage },
+                        { label: '6. วงจร/การเข้าสาย', img: item.wiringImage },
+                      ];
+                      return (
+                        <div key={'ac-photo-' + item.id} className="border border-slate-300 p-2.5 rounded-sm bg-slate-50/50">
+                          <div className="text-[11px] font-bold text-slate-900 mb-2 border-b border-slate-200 pb-1 flex justify-between items-center">
+                            <span>ประตู {item.doorNumber}: {item.doorName} ({item.location})</span>
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              {slots.filter((s) => !!s.img).length}/6 รูป
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 text-center text-[9px]">
+                            {slots.map((s, sIdx) => (
+                              <div key={sIdx} className="bg-white p-1 rounded border border-slate-200">
+                                <span className="block font-bold text-slate-700 truncate mb-0.5">{s.label}</span>
+                                {s.img ? (
+                                  <img src={s.img} alt={s.label} className="w-full h-20 object-cover border border-slate-200 rounded-2xs" />
+                                ) : (
+                                  <div className="w-full h-20 border border-dashed border-slate-200 bg-slate-50 rounded-2xs flex items-center justify-center text-slate-400">
+                                    ยังไม่มีรูป
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Section 7: Fire Alarm */}
+        {selectedTables.fireAlarm && fireAlarmList.length > 0 && (
+          <div className="mb-6">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. รายการตั้งค่าและทดสอบระบบแจ้งเหตุเพลิงไหม้ (FIRE ALARM SYSTEM COMMISSIONING)
+            </h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px] border border-slate-300">
+                <thead>
+                  <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                    <th className="p-2 border-r border-slate-300">ตู้ควบคุม / Zone</th>
+                    <th className="p-2 border-r border-slate-300">Loop / Address</th>
+                    <th className="p-2 border-r border-slate-300">ประเภทอุปกรณ์</th>
+                    <th className="p-2 border-r border-slate-300">ตำแหน่งติดตั้ง</th>
+                    <th className="p-2 border-r border-slate-300">ผลการทดสอบ</th>
+                    <th className="p-2 border-r border-slate-300">การเชื่อมโยง (Interlock)</th>
+                    <th className="p-2">สถานะ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fireAlarmList.map((f) => (
+                    <tr key={f.id} className="border-b border-slate-200">
+                      <td className="p-2 border-r border-slate-200 font-bold">
+                        {f.panelName} ({f.zone})
+                      </td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold text-rose-700">
+                        {f.loopAddress}
+                      </td>
+                      <td className="p-2 border-r border-slate-200">{f.deviceType}</td>
+                      <td className="p-2 border-r border-slate-200">{f.location}</td>
+                      <td className="p-2 border-r border-slate-200">{f.testResult}</td>
+                      <td className="p-2 border-r border-slate-200 font-medium text-purple-800">
+                        {f.interlockFunction || '-'}
+                      </td>
+                      <td className="p-2 font-bold">{f.commissionStatus}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Section: Network Switch Config & Port Mapping */}
+        {selectedTables.networkSwitch && (networkSwitchList || StorageService.getNetworkSwitches(project.id)).length > 0 && (
+          <div className="mb-6">
+            {(() => {
+              const currentSectionNum = sectionCounter++;
+              const switches = networkSwitchList || StorageService.getNetworkSwitches(project.id);
+              return (
+                <>
+                  <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+                    {currentSectionNum}. รายการตั้งค่าอุปกรณ์ Network Switch & พอร์ตเชื่อมต่อ (NETWORK SWITCH CONFIGURATION & PORT MAPPING)
+                  </h2>
+
+                  {/* Table 8.1: Summary Table of Network Switches */}
+                  <div className="mb-5">
+                    <h3 className="text-xs font-bold text-slate-800 mb-1.5 flex items-center justify-between">
+                      <span>ตารางที่ {currentSectionNum}.1: สรุปรายการอุปกรณ์ Network Switch ในโครงการ (Network Switch Summary Table)</span>
+                      <span className="text-[10px] text-slate-500 font-mono">จำนวนทั้งหมด {switches.length} เครื่อง</span>
+                    </h3>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-[10px] border border-slate-300 bg-white">
+                        <thead>
+                          <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                            <th className="p-1.5 border-r border-slate-300 w-8 text-center">#</th>
+                            <th className="p-1.5 border-r border-slate-300">ชื่อ Switch</th>
+                            <th className="p-1.5 border-r border-slate-300">ยี่ห้อ / รุ่น</th>
+                            <th className="p-1.5 border-r border-slate-300 font-mono">Serial Number</th>
+                            <th className="p-1.5 border-r border-slate-300 font-mono">Management IP</th>
+                            <th className="p-1.5 border-r border-slate-300">ตำแหน่ง / ตู้ Rack</th>
+                            <th className="p-1.5 border-r border-slate-300 text-center">จำนวน Port ใช้งาน</th>
+                            <th className="p-1.5 text-center">สถานะส่งมอบ</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {switches.map((sw, idx) => {
+                            const connectedCount = (sw.ports || []).filter((p) => p.connectedDevice).length;
+                            const total = sw.totalPorts || (sw.ports ? sw.ports.length : 24);
+                            return (
+                              <tr key={sw.id || idx} className="border-b border-slate-200">
+                                <td className="p-1.5 border-r border-slate-200 text-center font-bold font-mono text-slate-500">
+                                  {idx + 1}
+                                </td>
+                                <td className="p-1.5 border-r border-slate-200 font-bold text-cyan-900">{sw.switchName}</td>
+                                <td className="p-1.5 border-r border-slate-200">{sw.brand} {sw.model}</td>
+                                <td className="p-1.5 border-r border-slate-200 font-mono text-slate-700">{sw.serialNumber || '-'}</td>
+                                <td className="p-1.5 border-r border-slate-200 font-mono text-slate-700">{sw.ipAddress || '-'}</td>
+                                <td className="p-1.5 border-r border-slate-200">{sw.location || '-'}</td>
+                                <td className="p-1.5 border-r border-slate-200 text-center font-mono font-semibold">
+                                  {connectedCount} / {total} Ports
+                                </td>
+                                <td className="p-1.5 text-center font-semibold text-slate-800">{sw.handoverStatus}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Table 8.2: Detailed Port Mapping per Switch */}
+                  <div className="space-y-4">
+                    <h3 className="text-xs font-bold text-slate-800 mb-2">
+                      ตารางที่ {currentSectionNum}.2: รายละเอียดการเชื่อมต่อพอร์ตสายสัญญาณแต่ละอุปกรณ์ (Switch Port Mapping Details Table)
+                    </h3>
+
+                    {switches.map((sw, swIdx) => {
+                      const installationImg = sw.installationImage || (sw as any).locationImage;
+                      return (
+                        <div key={sw.id || swIdx} className="mb-5 border border-slate-300 rounded p-3 bg-slate-50/30 page-break-inside-avoid">
+                          <div className="flex justify-between items-start mb-2 border-b border-slate-300 pb-2">
+                            <div>
+                              <h4 className="text-xs font-bold text-slate-900">
+                                Switch #{swIdx + 1}: <span className="text-cyan-900">{sw.switchName}</span> <span className="font-normal text-slate-600">({sw.brand} {sw.model})</span>
+                              </h4>
+                              <p className="text-[10px] text-slate-500 font-mono">
+                                S/N: {sw.serialNumber || '-'} | IP: {sw.ipAddress || '-'} | จำนวน Port: {sw.totalPorts || 24} Ports
+                              </p>
+                              {sw.description && (
+                                <p className="text-[10px] text-slate-600 mt-0.5">{sw.description}</p>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-right font-mono text-slate-500">
+                              <div>ตำแหน่ง/ตู้ Rack: {sw.location || '-'}</div>
+                              <div>สถานะส่งมอบ: {sw.handoverStatus || '-'}</div>
+                            </div>
+                          </div>
+
+                          {/* Switch Photos */}
+                          {(installationImg || sw.rackImage) && (
+                            <div className="grid grid-cols-2 gap-3 mb-3 text-center text-[9px]">
+                              <div>
+                                <span className="block font-bold text-slate-700 mb-0.5">1. รูปจุดติดตั้ง (INSTALLATION LOCATION)</span>
+                                {installationImg ? (
+                                  <img src={installationImg} alt="Installation Location" className="w-full h-28 object-cover border border-slate-300 rounded-2xs" />
+                                ) : (
+                                  <div className="w-full h-28 border border-dashed border-slate-200 bg-slate-100 flex items-center justify-center text-slate-400">
+                                    ไม่มีรูป
+                                  </div>
+                                )}
+                              </div>
+                              <div>
+                                <span className="block font-bold text-slate-700 mb-0.5">2. รูปตำแหน่งในตู้ Rack (RACK POSITION)</span>
+                                {sw.rackImage ? (
+                                  <img src={sw.rackImage} alt="Rack Position" className="w-full h-28 object-cover border border-slate-300 rounded-2xs" />
+                                ) : (
+                                  <div className="w-full h-28 border border-dashed border-slate-200 bg-slate-100 flex items-center justify-center text-slate-400">
+                                    ไม่มีรูป
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Port Mapping Table */}
+                          {sw.ports && sw.ports.length > 0 && (
+                            <div className="overflow-x-auto">
+                              <div className="text-[10px] font-bold text-slate-800 mb-1 flex items-center justify-between">
+                                <span>รายละเอียดสายสัญญาณและพอร์ตเชื่อมต่อ (Port Mapping Table)</span>
+                                <span className="text-[9px] text-slate-500 font-mono">
+                                  ต่อพ่วงแล้ว {sw.ports.filter(p => p.connectedDevice).length} / {sw.ports.length} พอร์ต
+                                </span>
+                              </div>
+                              <table className="w-full text-left text-[10px] border border-slate-300 bg-white">
+                                <thead>
+                                  <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                                    <th className="p-1.5 border-r border-slate-300 w-16 text-center">Port #</th>
+                                    <th className="p-1.5 border-r border-slate-300">อุปกรณ์ที่เชื่อมต่อ (Connected Device)</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-28 text-center">VLAN</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-24 text-center">PoE Status</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-24 text-center">Speed</th>
+                                    <th className="p-1.5">หมายเหตุ (Notes)</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {sw.ports.map((p, idx) => (
+                                    <tr key={p.id || idx} className="border-b border-slate-200 hover:bg-slate-50">
+                                      <td className="p-1.5 border-r border-slate-200 text-center font-bold font-mono text-cyan-900 bg-slate-50">
+                                        {p.portNumber}
+                                      </td>
+                                      <td className="p-1.5 border-r border-slate-200 font-medium">
+                                        {p.connectedDevice ? (
+                                          <span className="text-slate-900 font-semibold">{p.connectedDevice}</span>
+                                        ) : (
+                                          <span className="text-slate-400 italic">ว่าง (Unused)</span>
+                                        )}
+                                      </td>
+                                      <td className="p-1.5 border-r border-slate-200 text-center font-mono text-slate-700">{p.vlanId || '-'}</td>
+                                      <td className="p-1.5 border-r border-slate-200 text-center">
+                                        {p.poeStatus && p.poeStatus !== 'Non-PoE' && p.poeStatus !== 'Off' ? (
+                                          <span className="font-bold text-amber-700">{p.poeStatus}</span>
+                                        ) : (
+                                          <span className="text-slate-500">{p.poeStatus || '-'}</span>
+                                        )}
+                                      </td>
+                                      <td className="p-1.5 border-r border-slate-200 text-center font-mono text-slate-700">{p.speedStatus || '-'}</td>
+                                      <td className="p-1.5 text-slate-600">{p.notes || '-'}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* Section 8: Equipment Photo Evidence Annex */}
+        {selectedTables.photosAnnex && equipmentList.some((e) => e.beforeImage || e.afterImage) && (
+          <div className="mb-6 page-break-before">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+              {sectionCounter++}. ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT INSTALLATION PHOTO EVIDENCE)
+            </h2>
+            <div className="grid grid-cols-2 gap-4">
+              {equipmentList
+                .filter((e) => e.beforeImage || e.afterImage)
+                .map((eq) => (
+                  <div key={eq.id} className="border border-slate-300 p-2 rounded-sm bg-slate-50/50">
+                    <div className="text-[10px] font-bold text-slate-800 mb-1 border-b border-slate-200 pb-0.5">
+                      {eq.deviceType} ({eq.brand} {eq.model})
+                      <span className="text-slate-500 font-normal ml-1">[{eq.location}]</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-center text-[9px]">
+                      <div>
+                        <span className="block font-bold text-blue-700 mb-0.5">1. ก่อนติดตั้ง (PRE-INSTALLATION)</span>
+                        {eq.beforeImage ? (
+                          <img
+                            src={eq.beforeImage}
+                            alt="1. ก่อนติดตั้ง"
+                            className="w-full h-28 object-contain border border-blue-200 bg-white rounded-xs"
+                          />
+                        ) : (
+                          <div className="w-full h-28 border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
+                            ไม่มีรูปก่อนติดตั้ง
+                          </div>
+                        )}
+                      </div>
+                      <div>
+                        <span className="block font-bold text-emerald-700 mb-0.5">2. หลังติดตั้ง (POST-INSTALLATION)</span>
+                        {eq.afterImage ? (
+                          <img
+                            src={eq.afterImage}
+                            alt="2. หลังติดตั้ง"
+                            className="w-full h-28 object-contain border border-emerald-200 bg-white rounded-xs"
+                          />
+                        ) : (
+                          <div className="w-full h-28 border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
+                            ไม่มีรูปหลังติดตั้ง
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+
+        {/* Official Sign-Off Signature Blocks */}
+        {includeSignatures && (
+          <div className="pt-8 border-t-2 border-slate-900 mt-12 print:mt-16 page-break-inside-avoid">
+            <p className="text-xs font-bold text-slate-900 mb-6 text-center uppercase tracking-wider">
+              ลงนามรับรองผลการคอมมิสชันนิ่งและตรวจรับระบบ (COMMISSIONING SIGN-OFF)
+            </p>
+
+            <div className="grid grid-cols-3 gap-6 text-center text-xs">
+              {/* Engineer Signature */}
+              <div className="space-y-12">
+                <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
+                  ( ลงชื่อวิศวกรผู้ทดสอบ )
+                </div>
+                <div>
+                  <div className="font-bold text-slate-900">
+                    ( {project.engineerName || '..........................................................'} )
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">วิศวกรคอมมิสชันนิ่งระบบ (Testing Engineer)</div>
+                  <div className="text-[10px] text-slate-400 mt-1">วันที่ ......... / ......... / .............</div>
+                </div>
+              </div>
+
+              {/* Client Signature */}
+              <div className="space-y-12">
+                <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
+                  ( ลงชื่อผู้ตรวจรับโครงการ )
+                </div>
+                <div>
+                  <div className="font-bold text-slate-900">
+                    ( .......................................................... )
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">
+                    ตัวแทนลูกค้า / {project.clientName || 'เจ้าของโครงการ'}
+                  </div>
+                  <div className="text-[10px] text-slate-400 mt-1">วันที่ ......... / ......... / .............</div>
+                </div>
+              </div>
+
+              {/* Project Manager Signature */}
+              <div className="space-y-12">
+                <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
+                  ( ลงชื่อผู้จัดการโครงการ )
+                </div>
+                <div>
+                  <div className="font-bold text-slate-900">
+                    ( .......................................................... )
+                  </div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">ผู้จัดการโครงการ (Project Manager)</div>
+                  <div className="text-[10px] text-slate-400 mt-1">วันที่ ......... / ......... / .............</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Report Footer */}
+        <div className="mt-8 pt-3 border-t border-slate-200 text-[10px] text-slate-400 flex items-center justify-between">
+          <span>COMMISSIONING SYSTEM PRO — OFFICIAL ACCEPTANCE REPORT</span>
+          <span>เอกสารรายงานผ่านการทดสอบสมบูรณ์</span>
+        </div>
+      </div>
+    </div>
+  );
+};

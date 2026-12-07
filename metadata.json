@@ -1,0 +1,6 @@
+{
+  "name": "Engineering Commissioning System",
+  "description": "ระบบบริหารจัดการและตั้งค่าคอมมิสชันนิ่งสำหรับระบบ CCTV, Access Control, Fire Alarm และ Network",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
