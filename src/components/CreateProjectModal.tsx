@@ -112,7 +112,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       return;
     }
     if (!projectManager.trim()) {
-      setErrorMessage('กรุณาเลือกหรือเพิ่มชื่อโปรเจ็คเมเนเจอร์');
+      setErrorMessage('กรุณาเลือกหรือเพิ่มชื่อผู้ดำเนินงานโครงการ');
       return;
     }
     if (!inspectorName.trim()) {
@@ -148,7 +148,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={editingProject ? 'แก้ไขข้อมูลโครงการ' : 'สร้างโครงการใหม่'}
-      subtitle="กรอกข้อมูลหลักของโครงการ ได้แก่ ชื่อโครงการ ระบบที่ติดตั้ง ชื่อโปรเจ็คเมเนเจอร์ และชื่อผู้ตรวจสอบและตั้งค่าระบบ"
+      subtitle="กรอกข้อมูลหลักของโครงการ ได้แก่ ชื่อโครงการ ระบบที่ติดตั้ง ชื่อผู้ดำเนินงานโครงการ และชื่อผู้ตรวจสอบและตั้งค่าระบบ"
       maxWidth="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-5 text-slate-900">
@@ -250,10 +250,10 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
           </div>
         </div>
 
-        {/* 3. ชื่อโปรเจ็คเมเนเจอร์ & 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ */}
+        {/* 3. ชื่อผู้ดำเนินงานโครงการ & 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           <PersonnelSelectField
-            label="3. ชื่อโปรเจ็คเมเนเจอร์"
+            label="3. ชื่อผู้ดำเนินงานโครงการ"
             required
             value={projectManager}
             onChange={(val) => {
@@ -267,9 +267,9 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
             onRemoveOption={(name) =>
               setPersonnelCatalog(StorageService.removeProjectManagerOption(name))
             }
-            selectPlaceholder="-- เลือกชื่อโปรเจ็คเมเนเจอร์ --"
-            addPlaceholder="พิมพ์ชื่อโปรเจ็คเมเนเจอร์ใหม่..."
-            emptyText="ยังไม่มีรายชื่อโปรเจ็คเมเนเจอร์"
+            selectPlaceholder="-- เลือกชื่อผู้ดำเนินงานโครงการ --"
+            addPlaceholder="พิมพ์ชื่อผู้ดำเนินงานโครงการใหม่..."
+            emptyText="ยังไม่มีรายชื่อผู้ดำเนินงานโครงการ"
             accent="blue"
           />
 

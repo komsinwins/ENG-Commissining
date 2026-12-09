@@ -342,16 +342,16 @@ export function TablePdfExportModal<T extends { id?: string }>({
                     </div>
                   </div>
 
-                  {/* Project Manager */}
+                  {/* Project Operator */}
                   <div className="space-y-10">
                     <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
-                      ( ลงชื่อผู้จัดการโครงการ )
+                      ( ลงชื่อผู้ดำเนินงานโครงการ )
                     </div>
                     <div>
                       <div className="font-bold text-slate-900">
                         ( .......................................................... )
                       </div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">ผู้จัดการโครงการ (Project Manager)</div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">ผู้ดำเนินงานโครงการ</div>
                       <div className="text-[10px] text-slate-400 mt-1">วันที่ ......... / ......... / .............</div>
                     </div>
                   </div>

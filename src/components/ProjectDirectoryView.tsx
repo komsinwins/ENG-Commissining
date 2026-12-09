@@ -158,7 +158,7 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
       return;
     }
     if (!projectManager.trim()) {
-      setFormError('กรุณาเลือกหรือเพิ่มชื่อโปรเจ็คเมเนเจอร์');
+      setFormError('กรุณาเลือกหรือเพิ่มชื่อผู้ดำเนินงานโครงการ');
       return;
     }
     if (!inspectorName.trim()) {
@@ -311,7 +311,7 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="ค้นหาชื่อโครงการ, ระบบ, โปรเจ็คเมเนเจอร์ หรือผู้ตรวจสอบ..."
+                placeholder="ค้นหาชื่อโครงการ, ระบบ, ผู้ดำเนินงานโครงการ หรือผู้ตรวจสอบ..."
                 className="w-full pl-10 pr-4 py-2.5 text-sm bg-white text-slate-900 border border-blue-100 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-hidden transition-all placeholder:text-slate-400"
               />
             </div>
@@ -463,7 +463,7 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                             <div className="grid grid-cols-2 gap-4 pt-1">
                               <div>
                                 <div className="text-[11px] font-medium text-slate-400 mb-0.5">
-                                  โปรเจ็คเมเนเจอร์
+                                  ผู้ดำเนินงานโครงการ
                                 </div>
                                 <div className="text-xs font-medium text-slate-900 truncate">
                                   {project.projectManager || 'ยังไม่ระบุ'}
@@ -531,7 +531,7 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                         <th className="py-3.5 px-4 min-w-[110px]">รหัสโครงการ</th>
                         <th className="py-3.5 px-4 min-w-[220px]">ชื่อโครงการ</th>
                         <th className="py-3.5 px-4 min-w-[180px]">ระบบที่ติดตั้ง</th>
-                        <th className="py-3.5 px-4 min-w-[140px]">โปรเจ็คเมเนเจอร์</th>
+                        <th className="py-3.5 px-4 min-w-[150px]">ผู้ดำเนินงานโครงการ</th>
                         <th className="py-3.5 px-4 min-w-[155px]">ผู้ตรวจสอบและตั้งค่าระบบ</th>
                         <th className="py-3.5 px-4 min-w-[100px]">สถานะ</th>
                         <th className="py-3.5 px-4 min-w-[130px]">ความคืบหน้า</th>
@@ -659,7 +659,7 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                             ระบบ: {systems.join(', ')}
                           </span>
                           <span aria-hidden="true" className="text-slate-300">·</span>
-                          <span>PM: {project.projectManager || 'ยังไม่ระบุ'}</span>
+                          <span>ผู้ดำเนินงานโครงการ: {project.projectManager || 'ยังไม่ระบุ'}</span>
                           <span aria-hidden="true" className="text-slate-300">·</span>
                           <span>ผู้ตรวจสอบ: {inspector}</span>
                         </div>
@@ -760,7 +760,7 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                                     {systems.join(' · ')}
                                   </div>
                                   <div className="truncate">
-                                    PM: {project.projectManager || 'ยังไม่ระบุ'}
+                                    ผู้ดำเนินงาน: {project.projectManager || 'ยังไม่ระบุ'}
                                   </div>
                                   <div className="truncate">
                                     ผู้ตรวจ: {project.inspectorName || project.engineerName || '-'}
@@ -858,9 +858,9 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                   />
                 </div>
 
-                {/* 3. ชื่อโปรเจ็คเมเนเจอร์ (เลือก / เพิ่ม / ลบได้) */}
+                {/* 3. ชื่อผู้ดำเนินงานโครงการ (เลือก / เพิ่ม / ลบได้) */}
                 <PersonnelSelectField
-                  label="3. ชื่อโปรเจ็คเมเนเจอร์"
+                  label="3. ชื่อผู้ดำเนินงานโครงการ"
                   required
                   value={projectManager}
                   onChange={(val) => {
@@ -874,9 +874,9 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                   onRemoveOption={(name) =>
                     setPersonnelCatalog(StorageService.removeProjectManagerOption(name))
                   }
-                  selectPlaceholder="-- เลือกชื่อโปรเจ็คเมเนเจอร์ --"
-                  addPlaceholder="พิมพ์ชื่อโปรเจ็คเมเนเจอร์ใหม่..."
-                  emptyText="ยังไม่มีรายชื่อโปรเจ็คเมเนเจอร์"
+                  selectPlaceholder="-- เลือกชื่อผู้ดำเนินงานโครงการ --"
+                  addPlaceholder="พิมพ์ชื่อผู้ดำเนินงานโครงการใหม่..."
+                  emptyText="ยังไม่มีรายชื่อผู้ดำเนินงานโครงการ"
                   accent="blue"
                 />
 

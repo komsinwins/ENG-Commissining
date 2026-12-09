@@ -598,7 +598,7 @@ export const StorageService = {
     });
   },
 
-  // 1.2 Project Personnel Catalog (ชื่อโปรเจ็คเมเนเจอร์ & ชื่อผู้ตรวจสอบและตั้งค่าระบบ - เลือก/เพิ่ม/ลบได้)
+  // 1.2 Project Personnel Catalog (ชื่อผู้ดำเนินงานโครงการ & ชื่อผู้ตรวจสอบและตั้งค่าระบบ - เลือก/เพิ่ม/ลบได้)
   getPersonnelCatalog(): ProjectPersonnelCatalog {
     const stored = getItem<ProjectPersonnelCatalog | null>(KEYS.PERSONNEL_CATALOG, null);
     if (!stored || !Array.isArray(stored.projectManagers) || !Array.isArray(stored.inspectors)) {
@@ -622,6 +622,18 @@ export const StorageService = {
       const defaults: ProjectPersonnelCatalog = { projectManagers, inspectors };
       setItem(KEYS.PERSONNEL_CATALOG, defaults);
       return defaults;
+    }
+    const normalizedManagers = stored.projectManagers.map((name) =>
+      name.replace('(Project Manager)', '(ผู้ดำเนินงานโครงการ)')
+    );
+    const changed = normalizedManagers.some((n, i) => n !== stored.projectManagers[i]);
+    if (changed) {
+      const updated = {
+        projectManagers: Array.from(new Set(normalizedManagers)),
+        inspectors: stored.inspectors,
+      };
+      setItem(KEYS.PERSONNEL_CATALOG, updated);
+      return updated;
     }
     return {
       projectManagers: stored.projectManagers,

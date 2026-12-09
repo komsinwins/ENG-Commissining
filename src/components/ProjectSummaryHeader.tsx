@@ -147,7 +147,7 @@ export const ProjectSummaryHeader: React.FC<ProjectSummaryHeaderProps> = ({
           </div>
 
           <div>
-            <div className="text-[11px] font-medium text-blue-600/80 mb-1">โปรเจ็คเมเนเจอร์</div>
+            <div className="text-[11px] font-medium text-blue-600/80 mb-1">ผู้ดำเนินงานโครงการ</div>
             <div className="text-sm font-medium text-slate-900">
               {project.projectManager || 'ยังไม่ระบุ'}
             </div>

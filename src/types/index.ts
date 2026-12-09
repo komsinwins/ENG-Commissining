@@ -24,7 +24,7 @@ export interface Project {
   id: string;
   projectName: string;         // 1. ชื่อโครงการ
   installedSystems: string[];  // 2. ระบบที่ติดตั้ง (เช่น CCTV, Access Control, Fire Alarm, Network)
-  projectManager: string;      // 3. ชื่อโปรเจ็คเมเนเจอร์
+  projectManager: string;      // 3. ชื่อผู้ดำเนินงานโครงการ
   inspectorName: string;       // 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ
   clientName: string;          // ชื่อบริษัทลูกค้า (ข้อมูลเสริม)
   installationSite: string;    // สถานที่ติดตั้ง (ข้อมูลเสริม)
@@ -95,12 +95,12 @@ export interface EquipmentCatalogOptions {
   brands: string[];
 }
 
-// Default selectable options for Project Manager & Inspector (editable: add/delete)
+// Default selectable options for Project Operator & Inspector (editable: add/delete)
 export const DEFAULT_PROJECT_MANAGERS: string[] = [
-  'คุณกิตติพงษ์ รุ่งเรือง (Project Manager)',
-  'คุณปิยะนุช วัฒนากูล (Project Manager)',
-  'คุณธนพล ศรีสวัสดิ์ (Project Manager)',
-  'คุณนภาลัย ใจดี (Project Manager)',
+  'คุณกิตติพงษ์ รุ่งเรือง (ผู้ดำเนินงานโครงการ)',
+  'คุณปิยะนุช วัฒนากูล (ผู้ดำเนินงานโครงการ)',
+  'คุณธนพล ศรีสวัสดิ์ (ผู้ดำเนินงานโครงการ)',
+  'คุณนภาลัย ใจดี (ผู้ดำเนินงานโครงการ)',
 ];
 
 export const DEFAULT_INSPECTORS: string[] = [

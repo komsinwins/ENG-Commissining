@@ -545,7 +545,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
             <div>
               <span className="font-bold text-slate-500 block text-[10px] uppercase">
-                ชื่อโปรเจ็คเมเนเจอร์:
+                ชื่อผู้ดำเนินงานโครงการ:
               </span>
               <span className="font-semibold text-slate-900">{project.projectManager || '-'}</span>
             </div>
@@ -1325,16 +1325,16 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 </div>
               </div>
 
-              {/* Project Manager Signature */}
+              {/* Project Operator Signature */}
               <div className="space-y-12">
                 <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
-                  ( ลงชื่อโปรเจ็คเมเนเจอร์ )
+                  ( ลงชื่อผู้ดำเนินงานโครงการ )
                 </div>
                 <div>
                   <div className="font-bold text-slate-900">
                     ( {project.projectManager || '..........................................................'} )
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">โปรเจ็คเมเนเจอร์ (Project Manager)</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">ผู้ดำเนินงานโครงการ</div>
                   <div className="text-[10px] text-slate-400 mt-1">วันที่ ......... / ......... / .............</div>
                 </div>
               </div>

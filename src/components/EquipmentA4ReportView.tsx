@@ -274,7 +274,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </span>
                       </div>
                       <div className="flex items-baseline gap-1.5">
-                        <span className="font-bold text-slate-600 shrink-0">โปรเจ็คเมเนเจอร์:</span>
+                        <span className="font-bold text-slate-600 shrink-0">ผู้ดำเนินงานโครงการ:</span>
                         <span className="font-medium text-slate-900">
                           {project.projectManager || '-'}
                         </span>
@@ -604,7 +604,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                       <div className="font-bold text-slate-900">
                         ( {project.projectManager || '........................................'} )
                       </div>
-                      <div className="text-slate-600">โปรเจ็คเมเนเจอร์ (Project Manager)</div>
+                      <div className="text-slate-600">ผู้ดำเนินงานโครงการ</div>
                       <div className="text-slate-400 text-[8.5px]">วันที่ ....... / ....... / ............</div>
                     </div>
                     <div>
