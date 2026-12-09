@@ -502,23 +502,23 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             <span>เลขครุภัณฑ์: {showAssetNumber ? 'แสดง' : 'ซ่อน'}</span>
           </button>
 
-          {/* Toggle Photos in Report */}
+          {/* Toggle Separate Photo Pages in Report */}
           <button
             type="button"
             onClick={() => setShowPhotosInReport(!showPhotosInReport)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               showPhotosInReport
                 ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100/80'
                 : 'bg-white text-slate-500 border-slate-200/90 hover:bg-slate-50 hover:text-slate-800'
             }`}
-            title="กำหนดว่าจะแสดงหรือซ่อนรูปภาพอุปกรณ์ในรายงาน A4"
+            title="เลือกว่าจะรวมหน้าแยกแสดงรูปก่อน/หลังติดตั้งในรายงาน A4 หรือไม่"
           >
             {showPhotosInReport ? (
               <Eye className="w-3.5 h-3.5 text-sky-600" />
             ) : (
               <EyeOff className="w-3.5 h-3.5 text-slate-400" />
             )}
-            <span>รูปในรายงาน: {showPhotosInReport ? 'แสดง' : 'ซ่อน'}</span>
+            <span>หน้ารูปในรายงาน: {showPhotosInReport ? 'แสดง' : 'ไม่แสดง'}</span>
           </button>
 
           {/* Manage Selectable Type & Brand Options */}

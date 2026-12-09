@@ -63,6 +63,15 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   networkSwitchList,
   onBack,
 }) => {
+  const initialShowPhotos = (() => {
+    try {
+      const saved = localStorage.getItem('commissioning_show_equipment_photos');
+      return saved !== null ? JSON.parse(saved) : true;
+    } catch {
+      return true;
+    }
+  })();
+
   const [selectedTables, setSelectedTables] = useState({
     equipment: true,
     vlan: true,
@@ -73,22 +82,15 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
     accessControlHandover: true,
     fireAlarm: true,
     networkSwitch: true,
-    photosAnnex: true,
+    photosAnnex: initialShowPhotos,
   });
 
   const [includeSignatures, setIncludeSignatures] = useState(true);
   const [includeSummary, setIncludeSummary] = useState(true);
+  const [onlyItemsWithPhotos, setOnlyItemsWithPhotos] = useState(false);
   const [showAssetNumber, setShowAssetNumber] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem('commissioning_show_asset_number');
-      return saved !== null ? JSON.parse(saved) : true;
-    } catch {
-      return true;
-    }
-  });
-  const [showEquipmentPhotos, setShowEquipmentPhotos] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('commissioning_show_equipment_photos');
       return saved !== null ? JSON.parse(saved) : true;
     } catch {
       return true;
@@ -102,7 +104,20 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
     window.print();
   };
 
+  const setShowPhotosSection = (next: boolean) => {
+    setSelectedTables((prev) => ({ ...prev, photosAnnex: next }));
+    try {
+      localStorage.setItem('commissioning_show_equipment_photos', JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
   const toggleTable = (key: keyof typeof selectedTables) => {
+    if (key === 'photosAnnex') {
+      setShowPhotosSection(!selectedTables.photosAnnex);
+      return;
+    }
     setSelectedTables((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
@@ -119,6 +134,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       networkSwitch: true,
       photosAnnex: true,
     });
+    try {
+      localStorage.setItem('commissioning_show_equipment_photos', JSON.stringify(true));
+    } catch {
+      // ignore
+    }
   };
 
   const deselectAllTables = () => {
@@ -134,6 +154,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       networkSwitch: false,
       photosAnnex: false,
     });
+    try {
+      localStorage.setItem('commissioning_show_equipment_photos', JSON.stringify(false));
+    } catch {
+      // ignore
+    }
   };
 
   const activeTableCount = Object.values(selectedTables).filter(Boolean).length;
@@ -524,22 +549,24 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               <label className="flex items-center gap-2 cursor-pointer hover:text-white">
                 <input
                   type="checkbox"
-                  checked={showEquipmentPhotos}
-                  onChange={(e) => {
-                    setShowEquipmentPhotos(e.target.checked);
-                    try {
-                      localStorage.setItem(
-                        'commissioning_show_equipment_photos',
-                        JSON.stringify(e.target.checked)
-                      );
-                    } catch {
-                      // ignore
-                    }
-                  }}
+                  checked={selectedTables.photosAnnex}
+                  onChange={(e) => setShowPhotosSection(e.target.checked)}
                   className="rounded text-sky-500 focus:ring-sky-500"
                 />
-                <span>แสดงรูปถ่ายในตารางอุปกรณ์ (ก่อน/หลังติดตั้ง)</span>
+                <span>แสดงหน้าแยก 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง (อ้างอิง S/N และเลขครุภัณฑ์)</span>
               </label>
+
+              {selectedTables.photosAnnex && (
+                <label className="flex items-center gap-2 cursor-pointer hover:text-white">
+                  <input
+                    type="checkbox"
+                    checked={onlyItemsWithPhotos}
+                    onChange={(e) => setOnlyItemsWithPhotos(e.target.checked)}
+                    className="rounded text-teal-500 focus:ring-teal-500"
+                  />
+                  <span>แสดงหน้ารูปเฉพาะอุปกรณ์ที่มีภาพถ่าย ({equipmentPhotosCount})</span>
+                </label>
+              )}
             </div>
           </div>
         )}
@@ -641,12 +668,19 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           </div>
         )}
 
-        {/* Section 1: Equipment Inventory */}
+        {/* Section 1: Equipment Inventory (Photos separated onto dedicated annex page) */}
         {selectedTables.equipment && (
           <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
-              {sectionCounter++}. ตารางรายการอุปกรณ์สินค้าในโครงการ (Project Equipment Inventory)
-            </h2>
+            <div className="border-b border-slate-300 pb-1.5 mb-3">
+              <h2 className="text-sm font-bold text-slate-900 uppercase">
+                {sectionCounter++}. ตารางรายการอุปกรณ์สินค้าในโครงการ (Project Equipment Inventory)
+              </h2>
+              {selectedTables.photosAnnex && (
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  หมายเหตุ: 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง แยกแสดงไว้ในหน้าเอกสารภาพถ่ายอุปกรณ์ โดยอ้างอิงตามลำดับ, หมายเลขซีเรียลนัมเบอร์ (S/N) และหมายเลขครุภัณฑ์
+                </p>
+              )}
+            </div>
             <table className="w-full text-left text-[10.5px] border-collapse border border-slate-300">
               <thead>
                 <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
@@ -655,18 +689,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                   <th className="p-2 border-r border-slate-300">2. ยี่ห้อ</th>
                   <th className="p-2 border-r border-slate-300">3. รุ่น</th>
                   <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
-                  <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์</th>
+                  <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์ (S/N)</th>
                   <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
-                  {showEquipmentPhotos && (
-                    <>
-                      <th className="p-2 border-r border-slate-300 text-center rpt-print-eq-col">
-                        6. รูปก่อนติดตั้ง
-                      </th>
-                      <th className="p-2 border-r border-slate-300 text-center rpt-print-eq-col">
-                        7. รูปหลังติดตั้ง
-                      </th>
-                    </>
-                  )}
                   {showAssetNumber && (
                     <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
                   )}
@@ -675,7 +699,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               <tbody>
                 {equipmentList.map((item, idx) => (
                   <tr key={item.id} className="border-b border-slate-200 align-top">
-                    <td className="p-2 border-r border-slate-200 text-center font-mono">{idx + 1}</td>
+                    <td className="p-2 border-r border-slate-200 text-center font-mono tabular-nums">
+                      {idx + 1}
+                    </td>
                     <td className="p-2 border-r border-slate-200">
                       <span className="font-semibold">{item.deviceType}</span>
                     </td>
@@ -690,34 +716,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     <td className="p-2 border-r border-slate-200">
                       {item.location || '-'}
                     </td>
-                    {showEquipmentPhotos && (
-                      <>
-                        <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
-                          {item.beforeImage ? (
-                            <img
-                              src={item.beforeImage}
-                              alt="รูปก่อนติดตั้ง"
-                              className="rpt-print-eq-img object-contain mx-auto rounded border border-slate-300 bg-slate-50"
-                            />
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
-                          {item.afterImage ? (
-                            <img
-                              src={item.afterImage}
-                              alt="รูปหลังติดตั้ง"
-                              className="rpt-print-eq-img object-contain mx-auto rounded border border-slate-300 bg-slate-50"
-                            />
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                        </td>
-                      </>
-                    )}
                     {showAssetNumber && (
-                      <td className="p-2 border-r border-slate-200 font-mono">
+                      <td className="p-2 border-r border-slate-200 font-mono font-semibold text-indigo-950 print:text-slate-900">
                         {item.assetNumber || '-'}
                       </td>
                     )}
@@ -1302,46 +1302,90 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           </div>
         )}
 
-        {/* Section 8: Equipment Photo Evidence Annex */}
-        {selectedTables.photosAnnex && equipmentList.some((e) => e.beforeImage || e.afterImage) && (
+        {/* Section: Separate Equipment Photo Page (6. Before & 7. After Installation referenced by S/N & Asset Number) */}
+        {selectedTables.photosAnnex && equipmentList.length > 0 && (
           <div className="mb-6 page-break-before">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
-              {sectionCounter++}. ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT INSTALLATION PHOTO EVIDENCE)
-            </h2>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="border-b border-slate-300 pb-1.5 mb-3">
+              <h2 className="text-sm font-bold text-slate-900 uppercase">
+                {sectionCounter++}. เอกสารภาพถ่ายอุปกรณ์: 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
+              </h2>
+              <p className="text-[10px] text-slate-600 mt-0.5">
+                แยกแสดงภาพถ่ายอุปกรณ์ก่อนและหลังการติดตั้ง โดยอ้างอิงตามลำดับ, หมายเลขซีเรียลนัมเบอร์ (S/N) และหมายเลขครุภัณฑ์
+              </p>
+            </div>
+            <div className="space-y-3">
               {equipmentList
-                .filter((e) => e.beforeImage || e.afterImage)
-                .map((eq) => (
-                  <div key={eq.id} className="border border-slate-300 p-2 rounded-sm bg-slate-50/50">
-                    <div className="text-[10px] font-bold text-slate-800 mb-1 border-b border-slate-200 pb-0.5">
-                      {eq.deviceType} ({eq.brand} {eq.model})
-                      <span className="text-slate-500 font-normal ml-1">[{eq.location}]</span>
+                .map((eq, idx) => ({ eq, itemNumber: idx + 1 }))
+                .filter(({ eq }) =>
+                  onlyItemsWithPhotos ? Boolean(eq.beforeImage || eq.afterImage) : true
+                )
+                .map(({ eq, itemNumber }) => (
+                  <div
+                    key={eq.id}
+                    className="border border-slate-300 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
+                  >
+                    {/* Reference Header: # / Serial Number / Asset Number */}
+                    <div className="bg-slate-100 border-b border-slate-300 px-3 py-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10.5px]">
+                        <span className="font-mono font-bold text-slate-900 tabular-nums">
+                          ลำดับที่ #{itemNumber}
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          <span className="font-semibold text-slate-600">5. ซีเรียลนัมเบอร์ (S/N): </span>
+                          <span className="font-mono font-bold text-slate-950">
+                            {eq.serialNumber || '-'}
+                          </span>
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>
+                          <span className="font-semibold text-indigo-700 print:text-slate-700">
+                            8. หมายเลขครุภัณฑ์:{' '}
+                          </span>
+                          <span className="font-mono font-bold text-indigo-950 print:text-slate-950">
+                            {eq.assetNumber || '-'}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="text-[9.5px] text-slate-600 mt-0.5">
+                        <span className="font-semibold text-slate-800">{eq.deviceType || '-'}</span>
+                        {' · '}
+                        <span>{[eq.brand, eq.model].filter(Boolean).join(' ') || '-'}</span>
+                        {' · '}
+                        <span>จุดติดตั้ง: {eq.location || '-'}</span>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 text-center text-[9px]">
-                      <div>
-                        <span className="block font-bold text-blue-700 mb-0.5">1. ก่อนติดตั้ง (PRE-INSTALLATION)</span>
+
+                    {/* Side-by-side 6. Before & 7. After Installation Photos */}
+                    <div className="grid grid-cols-2 divide-x divide-slate-200 text-center text-[9.5px]">
+                      <div className="p-2">
+                        <span className="block font-bold text-blue-800 print:text-slate-900 mb-1">
+                          6. รูปก่อนติดตั้ง (PRE-INSTALLATION)
+                        </span>
                         {eq.beforeImage ? (
                           <img
                             src={eq.beforeImage}
-                            alt="1. ก่อนติดตั้ง"
-                            className="w-full rpt-print-annex-img object-contain border border-blue-200 bg-white rounded-xs"
+                            alt={`6. รูปก่อนติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                            className="w-full rpt-print-annex-img object-contain border border-blue-200 bg-slate-50 rounded-xs"
                           />
                         ) : (
-                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
+                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
                             ไม่มีรูปก่อนติดตั้ง
                           </div>
                         )}
                       </div>
-                      <div>
-                        <span className="block font-bold text-emerald-700 mb-0.5">2. หลังติดตั้ง (POST-INSTALLATION)</span>
+                      <div className="p-2">
+                        <span className="block font-bold text-emerald-800 print:text-slate-900 mb-1">
+                          7. รูปหลังติดตั้ง (POST-INSTALLATION)
+                        </span>
                         {eq.afterImage ? (
                           <img
                             src={eq.afterImage}
-                            alt="2. หลังติดตั้ง"
-                            className="w-full rpt-print-annex-img object-contain border border-emerald-200 bg-white rounded-xs"
+                            alt={`7. รูปหลังติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                            className="w-full rpt-print-annex-img object-contain border border-emerald-200 bg-slate-50 rounded-xs"
                           />
                         ) : (
-                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
+                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
                             ไม่มีรูปหลังติดตั้ง
                           </div>
                         )}
