@@ -709,7 +709,8 @@ export const StorageService = {
     if (index >= 0) {
       all[index] = item;
     } else {
-      all.push(item);
+      const projectCount = all.filter((i) => i.projectId === item.projectId).length;
+      all.push({ ...item, sortOrder: item.sortOrder ?? projectCount });
     }
     setItem(KEYS.EQUIPMENT, all);
     if (auth.currentUser) {
@@ -717,6 +718,41 @@ export const StorageService = {
         console.error('Background Firestore equipment sync error:', err)
       );
     }
+  },
+  insertEquipmentAt(projectId: string, item: Equipment, targetIndex: number) {
+    const all = this.getEquipment();
+    const otherItems = all.filter((i) => i.projectId !== projectId);
+    const projectItems = all.filter(
+      (i) => i.projectId === projectId && i.id !== item.id
+    );
+    const safeIndex = Math.max(0, Math.min(targetIndex, projectItems.length));
+    projectItems.splice(safeIndex, 0, item);
+    const reindexed = projectItems.map((eq, idx) => ({
+      ...eq,
+      sortOrder: idx,
+    }));
+    setItem(KEYS.EQUIPMENT, [...otherItems, ...reindexed]);
+    if (auth.currentUser) {
+      syncEquipmentToFirestore(reindexed[safeIndex]).catch((err) =>
+        console.error('Background Firestore equipment sync error:', err)
+      );
+    }
+  },
+  reorderEquipment(projectId: string, itemId: string, targetIndex: number) {
+    const all = this.getEquipment();
+    const otherItems = all.filter((i) => i.projectId !== projectId);
+    const projectItems = all.filter((i) => i.projectId === projectId);
+    const fromIndex = projectItems.findIndex((i) => i.id === itemId);
+    if (fromIndex < 0) return;
+    const safeTarget = Math.max(0, Math.min(targetIndex, projectItems.length - 1));
+    if (fromIndex === safeTarget) return;
+    const [moved] = projectItems.splice(fromIndex, 1);
+    projectItems.splice(safeTarget, 0, moved);
+    const reindexed = projectItems.map((eq, idx) => ({
+      ...eq,
+      sortOrder: idx,
+    }));
+    setItem(KEYS.EQUIPMENT, [...otherItems, ...reindexed]);
   },
   deleteEquipment(id: string) {
     const target = this.getEquipment().find((i) => i.id === id);

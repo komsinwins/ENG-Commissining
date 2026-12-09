@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Plus,
   Search,
@@ -18,6 +18,11 @@ import {
   Check,
   CheckCircle2,
   MapPin,
+  GripVertical,
+  ChevronUp,
+  ChevronDown,
+  ListPlus,
+  ArrowUpDown,
 } from 'lucide-react';
 import {
   Equipment,
@@ -98,6 +103,38 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [inlineEditingDetailsId, setInlineEditingDetailsId] = useState<string | null>(null);
   const [inlineDetailsDraft, setInlineDetailsDraft] = useState<string>('');
 
+  // Row Reorder & Insert States
+  const [targetPosition, setTargetPosition] = useState<number>(1);
+  const [insertContext, setInsertContext] = useState<{
+    anchorRow: number;
+    anchorLabel: string;
+  } | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [dragOverPosition, setDragOverPosition] = useState<'above' | 'below' | null>(null);
+  const [movingRowId, setMovingRowId] = useState<string | null>(null);
+  const [moveRowDraft, setMoveRowDraft] = useState<string>('');
+  const [recentlyMovedId, setRecentlyMovedId] = useState<string | null>(null);
+  const movedFlashTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (movedFlashTimerRef.current) {
+        window.clearTimeout(movedFlashTimerRef.current);
+      }
+    };
+  }, []);
+
+  const flashMovedRow = (id: string) => {
+    if (movedFlashTimerRef.current) {
+      window.clearTimeout(movedFlashTimerRef.current);
+    }
+    setRecentlyMovedId(id);
+    movedFlashTimerRef.current = window.setTimeout(() => {
+      setRecentlyMovedId(null);
+    }, 1200);
+  };
+
   useEffect(() => {
     try {
       localStorage.setItem(SHOW_ASSET_STORAGE_KEY, JSON.stringify(showAssetNumber));
@@ -154,6 +191,17 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     });
     return Array.from(set);
   }, [catalog.brands, equipmentList]);
+
+  const projectIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    equipmentList.forEach((eq, idx) => {
+      map.set(eq.id, idx);
+    });
+    return map;
+  }, [equipmentList]);
+
+  const isFiltered =
+    searchTerm.trim() !== '' || selectedDeviceType !== 'ALL' || selectedBrand !== 'ALL';
 
   const filteredItems = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -232,6 +280,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     const latestCatalog = StorageService.getEquipmentCatalog();
     setCatalog(latestCatalog);
     setEditingItem(null);
+    setInsertContext(null);
+    setTargetPosition(equipmentList.length + 1);
     setShowInlineTypeManager(false);
     setShowInlineBrandManager(false);
     setInlineTypeInput('');
@@ -251,6 +301,138 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       notes: '',
     });
     setIsModalOpen(true);
+  };
+
+  const handleOpenInsertAt = (anchorItem: Equipment) => {
+    const latestCatalog = StorageService.getEquipmentCatalog();
+    const anchorIdx = projectIndexMap.get(anchorItem.id) ?? equipmentList.length - 1;
+    setCatalog(latestCatalog);
+    setEditingItem(null);
+    setInsertContext({
+      anchorRow: anchorIdx + 1,
+      anchorLabel: anchorItem.deviceType || anchorItem.brand || `ลำดับที่ ${anchorIdx + 1}`,
+    });
+    setTargetPosition(anchorIdx + 2);
+    setShowInlineTypeManager(false);
+    setShowInlineBrandManager(false);
+    setInlineTypeInput('');
+    setInlineBrandInput('');
+    setForm({
+      systemType: anchorItem.systemType || 'CCTV',
+      deviceType: latestCatalog.deviceTypes[0] || '',
+      brand: latestCatalog.brands[0] || '',
+      model: '',
+      details: '',
+      serialNumber: '',
+      beforeImage: '',
+      afterImage: '',
+      assetNumber: '',
+      location: '',
+      status: 'Pending',
+      notes: '',
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleMoveRowByStep = (
+    item: Equipment,
+    direction: 'up' | 'down',
+    visibleIndex: number
+  ) => {
+    const realIdx = projectIndexMap.get(item.id);
+    if (realIdx === undefined) return;
+
+    let targetIdx: number;
+    if (isFiltered) {
+      const neighbor =
+        direction === 'up' ? filteredItems[visibleIndex - 1] : filteredItems[visibleIndex + 1];
+      if (!neighbor) return;
+      const neighborRealIdx = projectIndexMap.get(neighbor.id);
+      if (neighborRealIdx === undefined) return;
+      targetIdx = neighborRealIdx;
+    } else {
+      targetIdx = direction === 'up' ? realIdx - 1 : realIdx + 1;
+    }
+
+    if (targetIdx < 0 || targetIdx >= equipmentList.length || targetIdx === realIdx) return;
+    StorageService.reorderEquipment(projectId, item.id, targetIdx);
+    flashMovedRow(item.id);
+    onRefresh();
+  };
+
+  const handleStartJumpPosition = (item: Equipment) => {
+    const realIdx = projectIndexMap.get(item.id);
+    if (realIdx === undefined) return;
+    setMovingRowId(item.id);
+    setMoveRowDraft(String(realIdx + 1));
+  };
+
+  const handleCommitJumpPosition = (item: Equipment) => {
+    const parsed = parseInt(moveRowDraft.trim(), 10);
+    setMovingRowId(null);
+    setMoveRowDraft('');
+    if (Number.isNaN(parsed) || equipmentList.length <= 1) return;
+    const clampedTarget = Math.max(1, Math.min(parsed, equipmentList.length)) - 1;
+    const currentIdx = projectIndexMap.get(item.id);
+    if (currentIdx === undefined || currentIdx === clampedTarget) return;
+    StorageService.reorderEquipment(projectId, item.id, clampedTarget);
+    flashMovedRow(item.id);
+    onRefresh();
+  };
+
+  const handleRowDragStart = (e: React.DragEvent<HTMLTableRowElement>, item: Equipment) => {
+    setDraggedId(item.id);
+    e.dataTransfer.effectAllowed = 'move';
+    try {
+      e.dataTransfer.setData('text/plain', item.id);
+    } catch {
+      // ignore drag dataTransfer restrictions
+    }
+  };
+
+  const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>, targetItem: Equipment) => {
+    if (!draggedId || draggedId === targetItem.id) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const rect = e.currentTarget.getBoundingClientRect();
+    const midpoint = rect.top + rect.height / 2;
+    const pos: 'above' | 'below' = e.clientY < midpoint ? 'above' : 'below';
+    if (dragOverId !== targetItem.id || dragOverPosition !== pos) {
+      setDragOverId(targetItem.id);
+      setDragOverPosition(pos);
+    }
+  };
+
+  const handleRowDrop = (e: React.DragEvent<HTMLTableRowElement>, targetItem: Equipment) => {
+    e.preventDefault();
+    const sourceId = draggedId;
+    const dropPos = dragOverPosition || 'below';
+    setDraggedId(null);
+    setDragOverId(null);
+    setDragOverPosition(null);
+
+    if (!sourceId || sourceId === targetItem.id) return;
+    const fromRealIdx = projectIndexMap.get(sourceId);
+    const targetRealIdx = projectIndexMap.get(targetItem.id);
+    if (fromRealIdx === undefined || targetRealIdx === undefined) return;
+
+    let finalIdx: number;
+    if (dropPos === 'above') {
+      finalIdx = fromRealIdx < targetRealIdx ? targetRealIdx - 1 : targetRealIdx;
+    } else {
+      finalIdx = fromRealIdx < targetRealIdx ? targetRealIdx : targetRealIdx + 1;
+    }
+
+    if (finalIdx === fromRealIdx) return;
+    StorageService.reorderEquipment(projectId, sourceId, finalIdx);
+    flashMovedRow(sourceId);
+    onRefresh();
+  };
+
+  const handleRowDragEnd = () => {
+    setDraggedId(null);
+    setDragOverId(null);
+    setDragOverPosition(null);
   };
 
   const getDisplayDetails = (item: Equipment): string =>
@@ -280,8 +462,11 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   };
 
   const handleOpenEdit = (item: Equipment) => {
+    const currentIdx = projectIndexMap.get(item.id) ?? 0;
     setCatalog(StorageService.getEquipmentCatalog());
     setEditingItem(item);
+    setInsertContext(null);
+    setTargetPosition(currentIdx + 1);
     setShowInlineTypeManager(false);
     setShowInlineBrandManager(false);
     setInlineTypeInput('');
@@ -394,7 +579,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       notes: cleanedDetails ? form.notes?.trim() || '' : '',
     };
 
-    StorageService.saveEquipment(newItem);
+    const desiredIndex = Math.max(0, targetPosition - 1);
+    StorageService.insertEquipmentAt(projectId, newItem, desiredIndex);
     if (newItem.serialNumber) {
       StorageService.assignSerialToEquipment(
         projectId,
@@ -404,6 +590,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       );
     }
     setIsModalOpen(false);
+    setInsertContext(null);
+    flashMovedRow(newItem.id);
     onRefresh();
   };
 
@@ -479,7 +667,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            จัดการรายการอุปกรณ์ รูปภาพก่อน-หลังติดตั้ง ตำแหน่งจุดติดตั้ง และออกรายงาน A4 แนวตั้ง
+            จัดการรายการอุปกรณ์ รูปภาพก่อน-หลังติดตั้ง ตำแหน่งจุดติดตั้ง · ลากไอคอน ⋮⋮ กด ↑↓ หรือคลิกเลขลำดับเพื่อย้ายแถว และกดแทรกเพื่อเพิ่มคั่นรายการได้ทันที
           </p>
         </div>
 
@@ -621,7 +809,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-teal-50/50 text-slate-700 font-semibold text-[11px] border-b border-blue-100">
-                <th className="py-3.5 px-3 text-center w-10 text-blue-700/80">#</th>
+                <th className="py-3.5 px-2.5 text-center w-24 text-blue-700/90 whitespace-nowrap">
+                  ลำดับ / ย้าย
+                </th>
                 <th className="py-3.5 px-3.5 min-w-[165px]">ประเภทอุปกรณ์</th>
                 <th className="py-3.5 px-3.5 min-w-[105px]">ยี่ห้อ</th>
                 <th className="py-3.5 px-3.5 min-w-[125px]">รุ่นอุปกรณ์</th>
@@ -649,7 +839,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     </div>
                   </th>
                 )}
-                <th className="py-3.5 px-3 text-center w-28 sticky right-0 bg-slate-50 border-l border-blue-100/80 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.06)]">
+                <th className="py-3.5 px-3 text-center w-40 sticky right-0 bg-slate-50 border-l border-blue-100/80 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.06)]">
                   จัดการ
                 </th>
               </tr>
@@ -668,11 +858,111 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item, index) => (
-                  <tr key={item.id} className="hover:bg-blue-50/35 transition-colors align-top">
-                    {/* # */}
-                    <td className="py-4 px-3 font-mono font-medium text-blue-500/80 text-center tabular-nums">
-                      {index + 1}
+                filteredItems.map((item, index) => {
+                  const realIndex = projectIndexMap.get(item.id) ?? index;
+                  const canMoveUp = isFiltered ? index > 0 : realIndex > 0;
+                  const canMoveDown = isFiltered
+                    ? index < filteredItems.length - 1
+                    : realIndex < equipmentList.length - 1;
+                  const isDraggingThis = draggedId === item.id;
+                  const isDropTargetAbove =
+                    dragOverId === item.id && dragOverPosition === 'above';
+                  const isDropTargetBelow =
+                    dragOverId === item.id && dragOverPosition === 'below';
+                  const isFlashing = recentlyMovedId === item.id;
+                  const isRowDraggable =
+                    inlineEditingDetailsId !== item.id && movingRowId !== item.id;
+
+                  return (
+                  <tr
+                    key={item.id}
+                    draggable={isRowDraggable}
+                    onDragStart={(e) => handleRowDragStart(e, item)}
+                    onDragOver={(e) => handleRowDragOver(e, item)}
+                    onDrop={(e) => handleRowDrop(e, item)}
+                    onDragEnd={handleRowDragEnd}
+                    className={`transition-colors align-top ${
+                      isDraggingThis
+                        ? 'opacity-45 bg-blue-50/60'
+                        : isFlashing
+                        ? 'bg-blue-100/60'
+                        : 'hover:bg-blue-50/35'
+                    } ${
+                      isDropTargetAbove
+                        ? 'border-t-2 border-t-blue-600 bg-blue-50/40'
+                        : ''
+                    } ${
+                      isDropTargetBelow
+                        ? 'border-b-2 border-b-blue-600 bg-blue-50/40'
+                        : ''
+                    }`}
+                  >
+                    {/* # & Reorder Controls */}
+                    <td className="py-3.5 px-2 text-center select-none">
+                      <div className="flex flex-col items-center gap-1.5">
+                        <div className="flex items-center justify-center gap-1">
+                          <span
+                            className="text-slate-300 hover:text-blue-600 cursor-grab active:cursor-grabbing p-0.5 rounded"
+                            title="ลากแถวนี้ขึ้นหรือลงเพื่อย้ายลำดับ"
+                          >
+                            <GripVertical className="w-3.5 h-3.5" />
+                          </span>
+
+                          {movingRowId === item.id ? (
+                            <input
+                              type="number"
+                              min={1}
+                              max={equipmentList.length}
+                              autoFocus
+                              value={moveRowDraft}
+                              onChange={(e) => setMoveRowDraft(e.target.value)}
+                              onBlur={() => handleCommitJumpPosition(item)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleCommitJumpPosition(item);
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  setMovingRowId(null);
+                                  setMoveRowDraft('');
+                                }
+                              }}
+                              className="w-11 px-1 py-0.5 text-center font-mono text-xs font-semibold text-blue-700 bg-white border border-blue-500 rounded-md focus:outline-hidden tabular-nums"
+                              title={`พิมพ์เลขลำดับ 1-${equipmentList.length} แล้วกด Enter`}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleStartJumpPosition(item)}
+                              className="min-w-7 px-1.5 py-0.5 font-mono font-semibold text-xs text-blue-700 bg-blue-50/70 hover:bg-blue-100 border border-blue-100 hover:border-blue-300 rounded-md tabular-nums transition-colors cursor-pointer"
+                              title="คลิกเพื่อพิมพ์เลขลำดับที่ต้องการย้ายไป"
+                            >
+                              {realIndex + 1}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="inline-flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={!canMoveUp}
+                            onClick={() => handleMoveRowByStep(item, 'up', index)}
+                            className="p-0.5 rounded border border-slate-200 bg-white text-slate-500 hover:text-blue-700 hover:border-blue-300 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                            title="ย้ายขึ้น 1 ลำดับ"
+                          >
+                            <ChevronUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canMoveDown}
+                            onClick={() => handleMoveRowByStep(item, 'down', index)}
+                            className="p-0.5 rounded border border-slate-200 bg-white text-slate-500 hover:text-blue-700 hover:border-blue-300 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                            title="ย้ายลง 1 ลำดับ"
+                          >
+                            <ChevronDown className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
                     </td>
 
                     {/* 1. ประเภทอุปกรณ์ */}
@@ -881,29 +1171,41 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           </button>
                         </div>
                       ) : (
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(item)}
-                            className="px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50/80 hover:bg-blue-100 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer"
-                            title="แก้ไขข้อมูลอุปกรณ์ทั้งหมด"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                            <span>แก้ไข</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPendingDeleteId(item.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                            title="ลบรายการ"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                        <div className="flex flex-col items-center gap-1.5">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenInsertAt(item)}
+                              className="px-2 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50/90 hover:bg-emerald-100 border border-emerald-200/80 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              title={`แทรกอุปกรณ์ใหม่ต่อจากลำดับที่ ${realIndex + 1}`}
+                            >
+                              <ListPlus className="w-3 h-3" />
+                              <span>แทรก</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(item)}
+                              className="px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50/80 hover:bg-blue-100 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              title="แก้ไขข้อมูลอุปกรณ์ทั้งหมด"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                              <span>แก้ไข</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingDeleteId(item.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer shrink-0"
+                              title="ลบรายการ"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       )}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1138,11 +1440,98 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       {/* Add / Edit Equipment Modal (Exact 8 Fields) */}
       <Modal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title={editingItem ? 'แก้ไขข้อมูลอุปกรณ์สินค้า' : 'เพิ่มข้อมูลอุปกรณ์สินค้าในโครงการ'}
+        onClose={() => {
+          setIsModalOpen(false);
+          setInsertContext(null);
+        }}
+        title={
+          editingItem
+            ? 'แก้ไขข้อมูลอุปกรณ์สินค้า'
+            : insertContext
+            ? `แทรกอุปกรณ์สินค้าใหม่ (ลำดับที่ ${targetPosition})`
+            : 'เพิ่มข้อมูลอุปกรณ์สินค้าในโครงการ'
+        }
         subtitle="เลือกประเภทอุปกรณ์และยี่ห้ออุปกรณ์ (เพิ่ม/ลบตัวเลือกได้) พร้อมรายละเอียด ซีเรียลนัมเบอร์ รูปก่อน–หลังติดตั้ง และเลขครุภัณฑ์"
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-slate-800">
+          {/* ตำแหน่งลำดับในตาราง (แทรกหรือย้ายลำดับได้) */}
+          <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-bold text-blue-900 inline-flex items-center gap-1.5">
+                <ArrowUpDown className="w-3.5 h-3.5 text-blue-700" />
+                <span>
+                  {editingItem
+                    ? 'ตำแหน่งลำดับในตาราง (เปลี่ยนลำดับได้)'
+                    : 'ตำแหน่งลำดับที่จะแทรก/เพิ่มในตาราง'}
+                </span>
+              </label>
+
+              {insertContext && !editingItem && (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setTargetPosition(insertContext.anchorRow)}
+                    className={`px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                      targetPosition === insertContext.anchorRow
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-100/70'
+                    }`}
+                  >
+                    แทรกก่อนลำดับที่ {insertContext.anchorRow}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTargetPosition(insertContext.anchorRow + 1)}
+                    className={`px-2 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                      targetPosition === insertContext.anchorRow + 1
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-100/70'
+                    }`}
+                  >
+                    แทรกหลังลำดับที่ {insertContext.anchorRow}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <select
+              value={targetPosition}
+              onChange={(e) => setTargetPosition(Number(e.target.value))}
+              className="w-full px-3 py-1.5 text-xs font-medium bg-white border border-blue-200 rounded-lg text-slate-800 focus:border-blue-600 focus:outline-hidden cursor-pointer"
+            >
+              {editingItem
+                ? equipmentList.map((eq, idx) => {
+                    const pos = idx + 1;
+                    const isSelf = eq.id === editingItem.id;
+                    return (
+                      <option key={eq.id} value={pos}>
+                        ลำดับที่ {pos}
+                        {isSelf
+                          ? ' (ตำแหน่งปัจจุบัน)'
+                          : ` — ย้ายไปแทนตำแหน่งของ ${eq.deviceType}${
+                              eq.serialNumber ? ` (${eq.serialNumber})` : ''
+                            }`}
+                      </option>
+                    );
+                  })
+                : Array.from({ length: equipmentList.length + 1 }, (_, idx) => {
+                    const pos = idx + 1;
+                    const existingAtSlot = equipmentList[idx];
+                    return (
+                      <option key={pos} value={pos}>
+                        {existingAtSlot
+                          ? `ลำดับที่ ${pos} — แทรกก่อน "${existingAtSlot.deviceType}"${
+                              existingAtSlot.serialNumber
+                                ? ` (S/N: ${existingAtSlot.serialNumber})`
+                                : ''
+                            }`
+                          : `ลำดับที่ ${pos} (ท้ายตาราง)`}
+                      </option>
+                    );
+                  })}
+            </select>
+          </div>
+
           {/* 1. ประเภทอุปกรณ์ (Selectable + Add/Delete inline) */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -1572,7 +1961,10 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setIsModalOpen(false)}
+              onClick={() => {
+                setIsModalOpen(false);
+                setInsertContext(null);
+              }}
               className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
             >
               ยกเลิก
@@ -1581,7 +1973,11 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               type="submit"
               className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
             >
-              {editingItem ? 'บันทึกการแก้ไข' : 'บันทึกอุปกรณ์สินค้า'}
+              {editingItem
+                ? 'บันทึกการแก้ไข'
+                : insertContext
+                ? `แทรกไว้ที่ลำดับที่ ${targetPosition}`
+                : 'บันทึกอุปกรณ์สินค้า'}
             </button>
           </div>
         </form>

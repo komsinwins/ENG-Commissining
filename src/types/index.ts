@@ -131,6 +131,7 @@ export interface Equipment {
   location: string;          // จุดติดตั้งของอุปกรณ์
   status: CommissionStatus;  // สถานะคอมมิสชันนิ่ง
   notes?: string;            // หมายเหตุเพิ่มเติม
+  sortOrder?: number;        // ลำดับการแสดงผลในตารางและรายงาน
 }
 
 // 2. IP & VLAN Allocation Table (ตารางกำหนด ช่วง IP Address , VLAN ของแต่ละระบบ)
