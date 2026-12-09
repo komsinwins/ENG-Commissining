@@ -2,7 +2,7 @@
   "entities": {
     "Project": {
       "title": "Project",
-      "description": "Engineering commissioning project record synced with Click Do and Firebase Firestore.",
+      "description": "Engineering commissioning project record stored in Firebase Firestore.",
       "type": "object",
       "properties": {
         "id": {
@@ -23,6 +23,22 @@
           "type": "string",
           "description": "Name of the commissioning project",
           "minLength": 1,
+          "maxLength": 200
+        },
+        "installedSystems": {
+          "type": "array",
+          "description": "Installed engineering systems in the project (bounded to max 10 items)"
+        },
+        "projectManager": {
+          "type": "string",
+          "description": "Project manager name",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "inspectorName": {
+          "type": "string",
+          "description": "Commissioning inspector and system configurator name",
+          "minLength": 0,
           "maxLength": 200
         },
         "clientName": {
@@ -68,24 +84,6 @@
           "minLength": 0,
           "maxLength": 1000
         },
-        "clickDoProjectId": {
-          "type": "string",
-          "description": "Linked Click Do project ID",
-          "minLength": 0,
-          "maxLength": 128
-        },
-        "clickDoCustomerId": {
-          "type": "string",
-          "description": "Linked Click Do customer ID",
-          "minLength": 0,
-          "maxLength": 128
-        },
-        "clickDoProjectCode": {
-          "type": "string",
-          "description": "Linked Click Do project code",
-          "minLength": 0,
-          "maxLength": 128
-        },
         "createdDate": {
           "type": "string",
           "description": "Creation date string",
@@ -113,6 +111,9 @@
         "id",
         "ownerId",
         "projectName",
+        "installedSystems",
+        "projectManager",
+        "inspectorName",
         "clientName",
         "installationSite",
         "projectCode",
@@ -120,9 +121,6 @@
         "commissioningDate",
         "status",
         "notes",
-        "clickDoProjectId",
-        "clickDoCustomerId",
-        "clickDoProjectCode",
         "createdDate",
         "updatedDate",
         "createdAt",
@@ -180,22 +178,28 @@
           "minLength": 1,
           "maxLength": 150
         },
+        "details": {
+          "type": "string",
+          "description": "4. Equipment specification details",
+          "minLength": 0,
+          "maxLength": 1000
+        },
         "serialNumber": {
           "type": "string",
-          "description": "4. Serial number",
+          "description": "5. Serial number",
           "minLength": 1,
           "maxLength": 150
         },
         "assetNumber": {
           "type": "string",
-          "description": "5. Optional asset number (ครุภัณฑ์)",
+          "description": "8. Optional asset number (ครุภัณฑ์)",
           "minLength": 0,
           "maxLength": 150
         },
         "location": {
           "type": "string",
-          "description": "6. Installation point",
-          "minLength": 1,
+          "description": "Installation point",
+          "minLength": 0,
           "maxLength": 300
         },
         "status": {
@@ -207,7 +211,7 @@
         },
         "notes": {
           "type": "string",
-          "description": "8. Equipment remarks",
+          "description": "Equipment remarks",
           "minLength": 0,
           "maxLength": 1000
         },
@@ -230,6 +234,7 @@
         "deviceType",
         "brand",
         "model",
+        "details",
         "serialNumber",
         "assetNumber",
         "location",
@@ -361,6 +366,53 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "EquipmentCatalog": {
+      "title": "EquipmentCatalog",
+      "description": "User-managed editable dropdown options for equipment device types and equipment brands.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Owner user UID matching document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deviceTypes": {
+          "type": "array",
+          "description": "Editable list of equipment device types (max 100 items)"
+        },
+        "brands": {
+          "type": "array",
+          "description": "Editable list of equipment brands (max 100 items)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "deviceTypes",
+        "brands",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -381,6 +433,12 @@
         "$ref": "#/entities/ProjectDocumentItem"
       },
       "description": "Stores PDF, Word, and Excel project document records scoped under a parent project."
+    },
+    "/equipmentCatalogs/{userId}": {
+      "schema": {
+        "$ref": "#/entities/EquipmentCatalog"
+      },
+      "description": "Stores user-managed selectable equipment types and brands."
     }
   }
 }

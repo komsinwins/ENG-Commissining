@@ -12,6 +12,9 @@ import {
   NetworkSwitchItem,
   ProjectDocument,
   SerialNumberItem,
+  EquipmentCatalogOptions,
+  DEFAULT_EQUIPMENT_TYPES,
+  DEFAULT_EQUIPMENT_BRANDS,
 } from '../types';
 import {
   SAMPLE_PROJECTS,
@@ -34,6 +37,7 @@ import {
   deleteProjectFromFirestore,
   syncEquipmentToFirestore,
   deleteEquipmentFromFirestore,
+  syncEquipmentCatalogToFirestore,
   syncDocumentToFirestore,
   deleteDocumentFromFirestore,
 } from '../firebase';
@@ -53,6 +57,7 @@ const KEYS = {
   NETWORK_SWITCH: 'commissioning_network_switches',
   SERIAL_NUMBERS: 'commissioning_serial_numbers',
   PROJECT_DOCUMENTS: 'commissioning_project_documents',
+  EQUIPMENT_CATALOG: 'commissioning_equipment_catalog',
 };
 
 function getItem<T>(key: string, fallback: T): T {
@@ -124,7 +129,21 @@ export const StorageService = {
 
   // Projects
   getProjects(): Project[] {
-    return getItem<Project[]>(KEYS.PROJECTS, SAMPLE_PROJECTS);
+    const raw = getItem<Project[]>(KEYS.PROJECTS, SAMPLE_PROJECTS);
+    return raw.map((p) => {
+      const sampleMatch = SAMPLE_PROJECTS.find((s) => s.id === p.id);
+      const inspector = p.inspectorName || p.engineerName || sampleMatch?.inspectorName || '';
+      return {
+        ...p,
+        installedSystems:
+          Array.isArray(p.installedSystems) && p.installedSystems.length > 0
+            ? p.installedSystems
+            : sampleMatch?.installedSystems || ['CCTV', 'Network Infrastructure'],
+        projectManager: p.projectManager || sampleMatch?.projectManager || '',
+        inspectorName: inspector,
+        engineerName: inspector,
+      };
+    });
   },
 
   getActiveProjectId(): string {
@@ -238,12 +257,93 @@ export const StorageService = {
         newItem.afterImage = sampleMatch.afterImage;
         updated = true;
       }
+      if (newItem.details === undefined && sampleMatch?.details) {
+        newItem.details = sampleMatch.details;
+        updated = true;
+      }
       return newItem;
     });
     if (updated) {
       setItem(KEYS.EQUIPMENT, all);
     }
     return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+
+  // 1.1 Equipment Selectable Options Catalog (ประเภทอุปกรณ์ & ยี่ห้ออุปกรณ์ - เพิ่ม/ลบได้)
+  getEquipmentCatalog(): EquipmentCatalogOptions {
+    const stored = getItem<EquipmentCatalogOptions | null>(KEYS.EQUIPMENT_CATALOG, null);
+    if (!stored || !Array.isArray(stored.deviceTypes) || !Array.isArray(stored.brands)) {
+      const defaults: EquipmentCatalogOptions = {
+        deviceTypes: [...DEFAULT_EQUIPMENT_TYPES],
+        brands: [...DEFAULT_EQUIPMENT_BRANDS],
+      };
+      setItem(KEYS.EQUIPMENT_CATALOG, defaults);
+      return defaults;
+    }
+    return {
+      deviceTypes: stored.deviceTypes,
+      brands: stored.brands,
+    };
+  },
+
+  saveEquipmentCatalog(catalog: EquipmentCatalogOptions): EquipmentCatalogOptions {
+    const cleaned: EquipmentCatalogOptions = {
+      deviceTypes: Array.from(
+        new Set(catalog.deviceTypes.map((s) => s.trim()).filter(Boolean))
+      ),
+      brands: Array.from(
+        new Set(catalog.brands.map((s) => s.trim()).filter(Boolean))
+      ),
+    };
+    setItem(KEYS.EQUIPMENT_CATALOG, cleaned);
+    if (auth.currentUser) {
+      syncEquipmentCatalogToFirestore(cleaned).catch((err) =>
+        console.error('Background Firestore catalog sync error:', err)
+      );
+    }
+    return cleaned;
+  },
+
+  addEquipmentTypeOption(typeName: string): EquipmentCatalogOptions {
+    const trimmed = typeName.trim();
+    const current = this.getEquipmentCatalog();
+    if (!trimmed) return current;
+    if (current.deviceTypes.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
+      return current;
+    }
+    return this.saveEquipmentCatalog({
+      ...current,
+      deviceTypes: [...current.deviceTypes, trimmed],
+    });
+  },
+
+  removeEquipmentTypeOption(typeName: string): EquipmentCatalogOptions {
+    const current = this.getEquipmentCatalog();
+    return this.saveEquipmentCatalog({
+      ...current,
+      deviceTypes: current.deviceTypes.filter((t) => t !== typeName),
+    });
+  },
+
+  addEquipmentBrandOption(brandName: string): EquipmentCatalogOptions {
+    const trimmed = brandName.trim();
+    const current = this.getEquipmentCatalog();
+    if (!trimmed) return current;
+    if (current.brands.some((b) => b.toLowerCase() === trimmed.toLowerCase())) {
+      return current;
+    }
+    return this.saveEquipmentCatalog({
+      ...current,
+      brands: [...current.brands, trimmed],
+    });
+  },
+
+  removeEquipmentBrandOption(brandName: string): EquipmentCatalogOptions {
+    const current = this.getEquipmentCatalog();
+    return this.saveEquipmentCatalog({
+      ...current,
+      brands: current.brands.filter((b) => b !== brandName),
+    });
   },
   saveEquipment(item: Equipment) {
     const all = this.getEquipment();
@@ -679,6 +779,7 @@ export const StorageService = {
       fireAlarms: this.getFireAlarms(),
       networkSwitches: this.getNetworkSwitches(),
       projectDocuments: this.getProjectDocuments(),
+      equipmentCatalog: this.getEquipmentCatalog(),
       exportedAt: new Date().toISOString(),
     };
     return JSON.stringify(backup, null, 2);
@@ -699,6 +800,7 @@ export const StorageService = {
       if (data.fireAlarms) setItem(KEYS.FIRE_ALARM, data.fireAlarms);
       if (data.networkSwitches) setItem(KEYS.NETWORK_SWITCH, data.networkSwitches);
       if (data.projectDocuments) setItem(KEYS.PROJECT_DOCUMENTS, data.projectDocuments);
+      if (data.equipmentCatalog) setItem(KEYS.EQUIPMENT_CATALOG, data.equipmentCatalog);
       return true;
     } catch (err) {
       console.error('Import failed:', err);

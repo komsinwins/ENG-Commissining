@@ -2,54 +2,29 @@ export type SystemType = 'CCTV' | 'Access Control' | 'Fire Alarm' | 'Network' | 
 
 export type CommissionStatus = 'Pending' | 'In Progress' | 'Passed' | 'Failed';
 
+export const AVAILABLE_INSTALLED_SYSTEMS = [
+  'CCTV',
+  'Access Control',
+  'Fire Alarm',
+  'Network Infrastructure',
+  'Public Address / Sound',
+  'BMS / Automation',
+] as const;
+
 export interface Project {
   id: string;
-  projectName: string;        // ชื่อโครงการ
-  clientName: string;         // ชื่อบริษัทลูกค้า
-  installationSite: string;   // สถานที่ติดตั้ง
-  projectCode: string;        // รหัสโครงการ
+  projectName: string;         // 1. ชื่อโครงการ
+  installedSystems: string[];  // 2. ระบบที่ติดตั้ง (เช่น CCTV, Access Control, Fire Alarm, Network)
+  projectManager: string;      // 3. ชื่อโปรเจ็คเมเนเจอร์
+  inspectorName: string;       // 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ
+  clientName: string;          // ชื่อบริษัทลูกค้า (ข้อมูลเสริม)
+  installationSite: string;    // สถานที่ติดตั้ง (ข้อมูลเสริม)
+  projectCode: string;         // รหัสโครงการ
   createdDate: string;
   updatedDate: string;
-  engineerName: string;       // วิศวกรผู้ทดสอบ
-  commissioningDate: string;  // วันที่คอมมิสชันนิ่ง
+  engineerName: string;        // ซิงค์กับชื่อผู้ตรวจสอบและตั้งค่าระบบเพื่อรองรับรายงานพิมพ์
+  commissioningDate: string;   // วันที่คอมมิสชันนิ่ง
   status: 'Draft' | 'In Progress' | 'Commissioned' | 'Approved';
-  notes?: string;
-  clickDoProjectId?: string;   // รหัสอ้างอิงโครงการจากแอป Click Do
-  clickDoCustomerId?: string;  // รหัสอ้างอิงลูกค้าจากแอป Click Do
-  clickDoProjectCode?: string; // รหัสโค้ดโครงการ Click Do (เช่น CD-PRJ-2026-HTA)
-  clickDoSyncDate?: string;    // วันที่ซิงค์ข้อมูลกับแอป Click Do
-}
-
-// Click Do App Database Models
-export interface ClickDoCustomer {
-  id: string;                  // รหัสระบุตัวตน (เช่น CD-CUST-001)
-  customerCode: string;        // รหัสลูกค้า (เช่น CUST-2026-001)
-  customerName: string;        // ชื่อบริษัท/หน่วยงานลูกค้า
-  taxId: string;               // เลขประจำตัวผู้เสียภาษี
-  contactPerson: string;       // ผู้ติดต่อประสานงาน
-  phone: string;               // เบอร์โทรศัพท์
-  email: string;               // อีเมล
-  address: string;             // ที่อยู่สำนักงาน
-  industry: string;            // ประเภทธุรกิจ/อุตสาหกรรม
-  activeProjectsCount: number; // จำนวนโครงการใน Click Do
-  notes?: string;
-}
-
-export interface ClickDoProject {
-  id: string;                  // รหัสระบุโครงการใน Click Do (เช่น CD-PRJ-001)
-  projectCode: string;         // รหัสโครงการ Click Do (เช่น CD-PRJ-2026-HTA)
-  projectName: string;         // ชื่อโครงการ
-  customerId: string;          // รหัสลูกค้า Click Do
-  customerName: string;        // ชื่อลูกค้าเจ้าของโครงการ
-  siteLocation: string;        // สถานที่ติดตั้ง / ไซต์งาน
-  projectManager: string;      // วิศวกร / ผู้จัดการโครงการ (Click Do PM)
-  contactPhone: string;        // เบอร์โทรติดต่อไซต์งาน
-  startDate: string;           // วันที่เริ่มโครงการ
-  targetCommissioningDate: string; // วันที่เป้าหมายคอมมิสชันนิ่ง
-  status: 'Planning' | 'In Progress' | 'Ready for Commissioning' | 'Commissioned' | 'Closed';
-  contractNumber: string;      // เลขที่สัญญา / ใบสั่งจ้าง
-  budget: string;              // งบประมาณโครงการ
-  scopes: string[];            // ขอบเขตระบบงาน (CCTV, Access Control, Fire Alarm, Network ฯลฯ)
   notes?: string;
 }
 
@@ -70,21 +45,63 @@ export interface SerialNumberItem {
   createdDate?: string;
 }
 
-// 1. Equipment Table (ตารางรายการอุปกรณ์ในโครงการ)
+// Default selectable options for Equipment Type & Brand (editable: add/delete)
+export const DEFAULT_EQUIPMENT_TYPES: string[] = [
+  'กล้องวงจรปิด IP Camera 4K Dome',
+  'กล้องวงจรปิด IP Camera Bullet AI',
+  'กล้องวงจรปิด PTZ Speed Dome',
+  'เครื่องบันทึกภาพ NVR 64-Channel',
+  'เครื่องบันทึกภาพ NVR 32-Channel',
+  'ตู้ควบคุม Access Control 4-Door',
+  'เครื่องสแกนใบหน้าและบัตร Face Recognition',
+  'ชุดกลอนแม่เหล็กไฟฟ้า EM Lock',
+  'ตู้ควบคุมแจ้งเหตุเพลิงไหม้ Main Fire Alarm Panel',
+  'อุปกรณ์ตรวจจับควัน Smoke Detector',
+  'L3 Core Switch 24-Port SFP+',
+  'PoE+ Switch 24-Port Managed Layer 2',
+  'Wireless Access Point (Wi-Fi 6)',
+  'เครื่องสำรองไฟ UPS',
+  'ตู้ Rack 19 นิ้ว',
+];
+
+export const DEFAULT_EQUIPMENT_BRANDS: string[] = [
+  'Hikvision',
+  'Dahua',
+  'Axis',
+  'Bosch',
+  'Honeywell',
+  'ZKTeco',
+  'Notifier',
+  'Cisco',
+  'Aruba',
+  'Ruijie',
+  'Ubiquiti',
+  'TP-Link',
+  'APC',
+  'Link',
+];
+
+export interface EquipmentCatalogOptions {
+  deviceTypes: string[];
+  brands: string[];
+}
+
+// 1. Equipment Table (ตารางรายการอุปกรณ์สินค้าในโครงการ)
 export interface Equipment {
   id: string;
   projectId: string;
   systemType: SystemType;
-  deviceType: string;        // 1. ประเภทอุปกรณ์
-  brand: string;             // 2. ยี่ห้อ
-  model: string;             // 3. รุ่น
-  serialNumber: string;      // 4. หมายเลขซีเรียลนัมเบอร์
-  assetNumber?: string;      // 5. หมายเลขครุภัณฑ์ (ถ้ามี)
-  location: string;          // 6. จุดติดตั้งของอุปกรณ์
+  deviceType: string;        // 1. ประเภทอุปกรณ์ (เลือก/เพิ่ม/ลบตัวเลือกได้)
+  brand: string;             // 2. ยี่ห้ออุปกรณ์ (เลือก/เพิ่ม/ลบตัวเลือกได้)
+  model: string;             // 3. รุ่นอุปกรณ์
+  details?: string;          // 4. รายละเอียดอุปกรณ์
+  serialNumber: string;      // 5. หมายเลขซีเรียลนัมเบอร์
+  beforeImage?: string;      // 6. รูปอุปกรณ์ก่อนการติดตั้ง
+  afterImage?: string;       // 7. รูปอุปกรณ์หลังการติดตั้ง
+  assetNumber?: string;      // 8. หมายเลขครุภัณฑ์ (เลือกแสดง/ไม่แสดงได้)
+  location: string;          // จุดติดตั้งของอุปกรณ์
   status: CommissionStatus;  // สถานะคอมมิสชันนิ่ง
-  beforeImage?: string;      // 7.1 ช่องอุปกรณ์ก่อนติดตั้ง
-  afterImage?: string;       // 7.2 ช่องอุปกรณ์หลังติดตั้ง
-  notes?: string;            // 8. ช่องหมายเหตุ
+  notes?: string;            // หมายเหตุเพิ่มเติม
 }
 
 // 2. IP & VLAN Allocation Table (ตารางกำหนด ช่วง IP Address , VLAN ของแต่ละระบบ)

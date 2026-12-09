@@ -520,30 +520,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
         {/* Project Info Block */}
         {includeSummary && (
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-6 text-xs grid grid-cols-2 sm:grid-cols-3 gap-4 print:bg-slate-100 print:border-slate-300">
-            <div>
+            <div className="col-span-2 sm:col-span-2">
               <span className="font-bold text-slate-500 block text-[10px] uppercase">ชื่อโครงการ:</span>
               <span className="font-bold text-slate-900 text-sm">{project.projectName}</span>
-            </div>
-
-            <div>
-              <span className="font-bold text-slate-500 block text-[10px] uppercase">
-                บริษัทลูกค้า / เจ้าของ:
-              </span>
-              <span className="font-bold text-slate-900">{project.clientName || '-'}</span>
-            </div>
-
-            <div>
-              <span className="font-bold text-slate-500 block text-[10px] uppercase">
-                สถานที่ติดตั้ง:
-              </span>
-              <span className="font-semibold text-slate-800">{project.installationSite || '-'}</span>
-            </div>
-
-            <div>
-              <span className="font-bold text-slate-500 block text-[10px] uppercase">
-                วิศวกรผู้ทดสอบ:
-              </span>
-              <span className="font-semibold text-slate-800">{project.engineerName || '-'}</span>
             </div>
 
             <div>
@@ -553,11 +532,40 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               <span className="font-bold text-blue-800">{project.status}</span>
             </div>
 
+            <div className="col-span-2 sm:col-span-3">
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                ระบบที่ติดตั้ง:
+              </span>
+              <span className="font-semibold text-slate-900">
+                {project.installedSystems && project.installedSystems.length > 0
+                  ? project.installedSystems.join(' · ')
+                  : '-'}
+              </span>
+            </div>
+
             <div>
               <span className="font-bold text-slate-500 block text-[10px] uppercase">
-                จำนวนตารางในรายงาน:
+                ชื่อโปรเจ็คเมเนเจอร์:
               </span>
-              <span className="font-bold text-slate-900 font-mono">{activeTableCount} ตาราง</span>
+              <span className="font-semibold text-slate-900">{project.projectManager || '-'}</span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                ชื่อผู้ตรวจสอบและตั้งค่าระบบ:
+              </span>
+              <span className="font-semibold text-slate-900">
+                {project.inspectorName || project.engineerName || '-'}
+              </span>
+            </div>
+
+            <div>
+              <span className="font-bold text-slate-500 block text-[10px] uppercase">
+                ลูกค้า / สถานที่ติดตั้ง:
+              </span>
+              <span className="font-semibold text-slate-800">
+                {[project.clientName, project.installationSite].filter(Boolean).join(' — ') || '-'}
+              </span>
             </div>
           </div>
         )}
@@ -583,65 +591,70 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
         {selectedTables.equipment && (
           <div className="mb-6">
             <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
-              {sectionCounter++}. ตารางรายการอุปกรณ์ในโครงการ (Project Equipment Inventory)
+              {sectionCounter++}. ตารางรายการอุปกรณ์สินค้าในโครงการ (Project Equipment Inventory)
             </h2>
-            <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+            <table className="w-full text-left text-[10.5px] border-collapse border border-slate-300">
               <thead>
                 <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
-                  <th className="p-2 border-r border-slate-300 text-center">#</th>
+                  <th className="p-2 border-r border-slate-300 text-center w-8">#</th>
                   <th className="p-2 border-r border-slate-300">1. ประเภทอุปกรณ์</th>
                   <th className="p-2 border-r border-slate-300">2. ยี่ห้อ</th>
                   <th className="p-2 border-r border-slate-300">3. รุ่น</th>
-                  <th className="p-2 border-r border-slate-300">4. หมายเลขซีเรียลนัมเบอร์</th>
+                  <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
+                  <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์</th>
+                  <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
+                  <th className="p-2 border-r border-slate-300 text-center">6. รูปก่อนติดตั้ง</th>
+                  <th className="p-2 border-r border-slate-300 text-center">7. รูปหลังติดตั้ง</th>
                   {showAssetNumber && (
-                    <th className="p-2 border-r border-slate-300">5. หมายเลขครุภัณฑ์</th>
+                    <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
                   )}
-                  <th className="p-2 border-r border-slate-300">6. จุดติดตั้งของอุปกรณ์</th>
-                  <th className="p-2 border-r border-slate-300 text-center">7.1 ก่อนติดตั้ง</th>
-                  <th className="p-2 border-r border-slate-300 text-center">7.2 หลังติดตั้ง</th>
-                  <th className="p-2 border-r border-slate-300">8. หมายเหตุ</th>
-                  <th className="p-2">สถานะ</th>
                 </tr>
               </thead>
               <tbody>
                 {equipmentList.map((item, idx) => (
-                  <tr key={item.id} className="border-b border-slate-200">
+                  <tr key={item.id} className="border-b border-slate-200 align-top">
                     <td className="p-2 border-r border-slate-200 text-center font-mono">{idx + 1}</td>
                     <td className="p-2 border-r border-slate-200">
                       <span className="font-semibold">{item.deviceType}</span>
-                      <span className="block text-[9px] text-slate-500">({item.systemType})</span>
                     </td>
                     <td className="p-2 border-r border-slate-200 font-bold">{item.brand || '-'}</td>
                     <td className="p-2 border-r border-slate-200 font-mono">{item.model || '-'}</td>
-                    <td className="p-2 border-r border-slate-200 font-mono font-bold">{item.serialNumber || '-'}</td>
-                    {showAssetNumber && (
-                      <td className="p-2 border-r border-slate-200 font-mono">{item.assetNumber || '-'}</td>
-                    )}
-                    <td className="p-2 border-r border-slate-200">{item.location || '-'}</td>
-                    <td className="p-2 border-r border-slate-200 text-[10px] text-center font-bold">
+                    <td className="p-2 border-r border-slate-200 leading-snug">
+                      {item.details || item.notes || '-'}
+                    </td>
+                    <td className="p-2 border-r border-slate-200 font-mono font-bold">
+                      {item.serialNumber || '-'}
+                    </td>
+                    <td className="p-2 border-r border-slate-200">
+                      {item.location || '-'}
+                    </td>
+                    <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
                       {item.beforeImage ? (
                         <img
                           src={item.beforeImage}
-                          alt="7.1 ก่อนติดตั้ง"
-                          className="w-12 h-9 object-cover mx-auto rounded border border-slate-300"
+                          alt="รูปก่อนติดตั้ง"
+                          className="w-20 h-15 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
                         />
                       ) : (
                         <span className="text-slate-400">-</span>
                       )}
                     </td>
-                    <td className="p-2 border-r border-slate-200 text-[10px] text-center font-bold">
+                    <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
                       {item.afterImage ? (
                         <img
                           src={item.afterImage}
-                          alt="7.2 หลังติดตั้ง"
-                          className="w-12 h-9 object-cover mx-auto rounded border border-slate-300"
+                          alt="รูปหลังติดตั้ง"
+                          className="w-20 h-15 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
                         />
                       ) : (
                         <span className="text-slate-400">-</span>
                       )}
                     </td>
-                    <td className="p-2 border-r border-slate-200">{item.notes || '-'}</td>
-                    <td className="p-2 font-bold">{item.status}</td>
+                    {showAssetNumber && (
+                      <td className="p-2 border-r border-slate-200 font-mono">
+                        {item.assetNumber || '-'}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -1268,16 +1281,16 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             </p>
 
             <div className="grid grid-cols-3 gap-6 text-center text-xs">
-              {/* Engineer Signature */}
+              {/* Inspector / Configurator Signature */}
               <div className="space-y-12">
                 <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
-                  ( ลงชื่อวิศวกรผู้ทดสอบ )
+                  ( ลงชื่อผู้ตรวจสอบและตั้งค่าระบบ )
                 </div>
                 <div>
                   <div className="font-bold text-slate-900">
-                    ( {project.engineerName || '..........................................................'} )
+                    ( {project.inspectorName || project.engineerName || '..........................................................'} )
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">วิศวกรคอมมิสชันนิ่งระบบ (Testing Engineer)</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">ผู้ตรวจสอบและตั้งค่าระบบ (Commissioning Inspector)</div>
                   <div className="text-[10px] text-slate-400 mt-1">วันที่ ......... / ......... / .............</div>
                 </div>
               </div>
@@ -1301,13 +1314,13 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               {/* Project Manager Signature */}
               <div className="space-y-12">
                 <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
-                  ( ลงชื่อผู้จัดการโครงการ )
+                  ( ลงชื่อโปรเจ็คเมเนเจอร์ )
                 </div>
                 <div>
                   <div className="font-bold text-slate-900">
-                    ( .......................................................... )
+                    ( {project.projectManager || '..........................................................'} )
                   </div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">ผู้จัดการโครงการ (Project Manager)</div>
+                  <div className="text-[10px] text-slate-500 mt-0.5">โปรเจ็คเมเนเจอร์ (Project Manager)</div>
                   <div className="text-[10px] text-slate-400 mt-1">วันที่ ......... / ......... / .............</div>
                 </div>
               </div>

@@ -25,6 +25,7 @@ import firebaseConfig from '../firebase-applet-config.json';
 import {
   Project,
   Equipment,
+  EquipmentCatalogOptions,
   ProjectDocument,
   SystemType,
   CommissionStatus,
@@ -53,9 +54,11 @@ export const FIREBASE_CONSTRAINTS = {
   DEVICE_TYPE_MAX_LEN: 200,
   BRAND_MAX_LEN: 150,
   MODEL_MAX_LEN: 150,
+  DETAILS_MAX_LEN: 1000,
   SERIAL_MAX_LEN: 150,
   ASSET_MAX_LEN: 150,
   LOCATION_MAX_LEN: 300,
+  CATALOG_ITEM_MAX_LEN: 120,
   DOC_CODE_MAX_LEN: 100,
   DOC_TITLE_MAX_LEN: 300,
   DOC_FILE_TYPE_MAX_LEN: 20,
@@ -180,6 +183,23 @@ export async function syncProjectToFirestore(project: Project): Promise<void> {
   const safeStatus = validStatuses.includes(project.status) ? project.status : 'Draft';
   const todayStr = new Date().toISOString().split('T')[0];
 
+  const safeSystems = Array.isArray(project.installedSystems)
+    ? project.installedSystems
+        .filter((s) => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, 80))
+        .slice(0, 10)
+    : [];
+  const safeInspector = clampString(
+    project.inspectorName || project.engineerName,
+    FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN,
+    ''
+  );
+  const safeProjectManager = clampString(
+    project.projectManager,
+    FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN,
+    ''
+  );
+
   try {
     const existingSnap = await getDoc(docRef);
     if (existingSnap.exists()) {
@@ -190,16 +210,16 @@ export async function syncProjectToFirestore(project: Project): Promise<void> {
       }
       await updateDoc(docRef, {
         projectName: clampString(project.projectName, FIREBASE_CONSTRAINTS.PROJECT_NAME_MAX_LEN, 'โครงการคอมมิสชันนิ่ง'),
+        installedSystems: safeSystems,
+        projectManager: safeProjectManager,
+        inspectorName: safeInspector,
         clientName: clampString(project.clientName, FIREBASE_CONSTRAINTS.CLIENT_NAME_MAX_LEN, ''),
         installationSite: clampString(project.installationSite, FIREBASE_CONSTRAINTS.SITE_MAX_LEN, ''),
         projectCode: clampString(project.projectCode, FIREBASE_CONSTRAINTS.PROJECT_CODE_MAX_LEN, projectId),
-        engineerName: clampString(project.engineerName, FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN, ''),
+        engineerName: safeInspector,
         commissioningDate: clampString(project.commissioningDate, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
         status: safeStatus,
         notes: clampString(project.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
-        clickDoProjectId: clampString(project.clickDoProjectId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
-        clickDoCustomerId: clampString(project.clickDoCustomerId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
-        clickDoProjectCode: clampString(project.clickDoProjectCode, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
         updatedDate: clampString(project.updatedDate || todayStr, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
         updatedAt: serverTimestamp(),
       });
@@ -208,16 +228,16 @@ export async function syncProjectToFirestore(project: Project): Promise<void> {
         id: projectId,
         ownerId: user.uid,
         projectName: clampString(project.projectName, FIREBASE_CONSTRAINTS.PROJECT_NAME_MAX_LEN, 'โครงการคอมมิสชันนิ่ง'),
+        installedSystems: safeSystems,
+        projectManager: safeProjectManager,
+        inspectorName: safeInspector,
         clientName: clampString(project.clientName, FIREBASE_CONSTRAINTS.CLIENT_NAME_MAX_LEN, ''),
         installationSite: clampString(project.installationSite, FIREBASE_CONSTRAINTS.SITE_MAX_LEN, ''),
         projectCode: clampString(project.projectCode, FIREBASE_CONSTRAINTS.PROJECT_CODE_MAX_LEN, projectId),
-        engineerName: clampString(project.engineerName, FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN, ''),
+        engineerName: safeInspector,
         commissioningDate: clampString(project.commissioningDate, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
         status: safeStatus,
         notes: clampString(project.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
-        clickDoProjectId: clampString(project.clickDoProjectId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
-        clickDoCustomerId: clampString(project.clickDoCustomerId, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
-        clickDoProjectCode: clampString(project.clickDoProjectCode, FIREBASE_CONSTRAINTS.ID_MAX_LEN, ''),
         createdDate: clampString(project.createdDate || todayStr, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
         updatedDate: clampString(project.updatedDate || todayStr, FIREBASE_CONSTRAINTS.DATE_MAX_LEN, todayStr),
         createdAt: serverTimestamp(),
@@ -269,9 +289,10 @@ export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
         deviceType: clampString(item.deviceType, FIREBASE_CONSTRAINTS.DEVICE_TYPE_MAX_LEN, 'Equipment'),
         brand: clampString(item.brand, FIREBASE_CONSTRAINTS.BRAND_MAX_LEN, '-'),
         model: clampString(item.model, FIREBASE_CONSTRAINTS.MODEL_MAX_LEN, '-'),
+        details: clampString(item.details, FIREBASE_CONSTRAINTS.DETAILS_MAX_LEN, ''),
         serialNumber: clampString(item.serialNumber, FIREBASE_CONSTRAINTS.SERIAL_MAX_LEN, '-'),
         assetNumber: clampString(item.assetNumber, FIREBASE_CONSTRAINTS.ASSET_MAX_LEN, ''),
-        location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, '-'),
+        location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, ''),
         status: safeStatus,
         notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
         updatedAt: serverTimestamp(),
@@ -285,9 +306,10 @@ export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
         deviceType: clampString(item.deviceType, FIREBASE_CONSTRAINTS.DEVICE_TYPE_MAX_LEN, 'Equipment'),
         brand: clampString(item.brand, FIREBASE_CONSTRAINTS.BRAND_MAX_LEN, '-'),
         model: clampString(item.model, FIREBASE_CONSTRAINTS.MODEL_MAX_LEN, '-'),
+        details: clampString(item.details, FIREBASE_CONSTRAINTS.DETAILS_MAX_LEN, ''),
         serialNumber: clampString(item.serialNumber, FIREBASE_CONSTRAINTS.SERIAL_MAX_LEN, '-'),
         assetNumber: clampString(item.assetNumber, FIREBASE_CONSTRAINTS.ASSET_MAX_LEN, ''),
-        location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, '-'),
+        location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, ''),
         status: safeStatus,
         notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
         createdAt: serverTimestamp(),
@@ -296,6 +318,72 @@ export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// Firestore CRUD for User Equipment Catalog (Editable Device Types & Brands)
+export async function syncEquipmentCatalogToFirestore(
+  catalog: EquipmentCatalogOptions
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const userId = sanitizeId(user.uid, 'user');
+  const path = `equipmentCatalogs/${userId}`;
+  const docRef = doc(db, 'equipmentCatalogs', userId);
+
+  const safeDeviceTypes = Array.isArray(catalog.deviceTypes)
+    ? catalog.deviceTypes
+        .filter((s) => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, FIREBASE_CONSTRAINTS.CATALOG_ITEM_MAX_LEN))
+        .slice(0, 100)
+    : [];
+  const safeBrands = Array.isArray(catalog.brands)
+    ? catalog.brands
+        .filter((s) => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, FIREBASE_CONSTRAINTS.CATALOG_ITEM_MAX_LEN))
+        .slice(0, 100)
+    : [];
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      await updateDoc(docRef, {
+        deviceTypes: safeDeviceTypes,
+        brands: safeBrands,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        id: userId,
+        ownerId: user.uid,
+        deviceTypes: safeDeviceTypes,
+        brands: safeBrands,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function pullEquipmentCatalogFromFirestore(): Promise<EquipmentCatalogOptions | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+
+  const userId = sanitizeId(user.uid, 'user');
+  const path = `equipmentCatalogs/${userId}`;
+  try {
+    const snap = await getDoc(doc(db, 'equipmentCatalogs', userId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      deviceTypes: Array.isArray(data.deviceTypes) ? data.deviceTypes : [],
+      brands: Array.isArray(data.brands) ? data.brands : [],
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
@@ -447,16 +535,16 @@ export async function pullAllFromFirestore(): Promise<{
       projects.push({
         id: projId,
         projectName: pData.projectName || '',
+        installedSystems: Array.isArray(pData.installedSystems) ? pData.installedSystems : [],
+        projectManager: pData.projectManager || '',
+        inspectorName: pData.inspectorName || pData.engineerName || '',
         clientName: pData.clientName || '',
         installationSite: pData.installationSite || '',
         projectCode: pData.projectCode || projId,
-        engineerName: pData.engineerName || '',
+        engineerName: pData.inspectorName || pData.engineerName || '',
         commissioningDate: pData.commissioningDate || '',
         status: pData.status || 'Draft',
         notes: pData.notes || '',
-        clickDoProjectId: pData.clickDoProjectId || undefined,
-        clickDoCustomerId: pData.clickDoCustomerId || undefined,
-        clickDoProjectCode: pData.clickDoProjectCode || undefined,
         createdDate: pData.createdDate || new Date().toISOString().split('T')[0],
         updatedDate: pData.updatedDate || new Date().toISOString().split('T')[0],
       });
@@ -479,6 +567,7 @@ export async function pullAllFromFirestore(): Promise<{
             deviceType: eData.deviceType || '',
             brand: eData.brand || '',
             model: eData.model || '',
+            details: eData.details || '',
             serialNumber: eData.serialNumber || '',
             assetNumber: eData.assetNumber || '',
             location: eData.location || '',

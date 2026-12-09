@@ -1,15 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Cloud,
-  CheckCircle2,
   LogIn,
   LogOut,
   UploadCloud,
   DownloadCloud,
   RefreshCw,
-  Database,
-  ShieldCheck,
   AlertCircle,
+  Cloud,
 } from 'lucide-react';
 import {
   auth,
@@ -19,6 +16,8 @@ import {
   onAuthStateChanged,
   pushAllToFirestore,
   pullAllFromFirestore,
+  syncEquipmentCatalogToFirestore,
+  pullEquipmentCatalogFromFirestore,
   testConnection,
   User,
 } from '../firebase';
@@ -74,8 +73,10 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
       const allProjects = StorageService.getProjects();
       const allEquipment = StorageService.getEquipment();
       const allDocuments = StorageService.getProjectDocuments();
+      const catalog = StorageService.getEquipmentCatalog();
 
       const res = await pushAllToFirestore(allProjects, allEquipment, allDocuments);
+      await syncEquipmentCatalogToFirestore(catalog);
       setStatusMessage(
         `ซิงค์ขึ้น Firebase สำเร็จ: ${res.projectsCount} โครงการ, ${res.equipmentCount} อุปกรณ์, ${res.documentsCount} เอกสาร`
       );
@@ -95,10 +96,16 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
     setErrorMessage('');
     setStatusMessage('');
     try {
-      const cloudData = await pullAllFromFirestore();
+      const [cloudData, cloudCatalog] = await Promise.all([
+        pullAllFromFirestore(),
+        pullEquipmentCatalogFromFirestore().catch(() => null),
+      ]);
+      if (cloudCatalog && (cloudCatalog.deviceTypes.length > 0 || cloudCatalog.brands.length > 0)) {
+        StorageService.saveEquipmentCatalog(cloudCatalog);
+      }
       if (cloudData.projects.length === 0) {
         setStatusMessage(
-          'ยังไม่มีข้อมูลโครงการบน Firebase Cloud ของบัญชีนี้ กรุณากดปุ่ม "ซิงค์ขึ้น Firebase" เพื่ออัปโหลดข้อมูลชุดปัจจุบัน'
+          'ยังไม่มีข้อมูลโครงการบน Firebase Cloud ของบัญชีนี้ กรุณากดปุ่ม "ซิงค์ขึ้น Firebase"'
         );
       } else {
         cloudData.projects.forEach((p) => StorageService.saveProject(p));
@@ -119,58 +126,36 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
   };
 
   return (
-    <div className="bg-slate-900 text-slate-100 rounded-2xl p-3.5 mb-5 border border-slate-800 shadow-sm">
+    <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 mb-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Firebase Project Info */}
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-amber-500/15 text-amber-400 rounded-xl border border-amber-500/30 flex items-center justify-center">
-            <Database className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                Firebase Firestore Connected:
-                <span className="text-amber-300 font-mono">
-                  COMMISSIONING APP ({firebaseProjectConfig.projectId})
-                </span>
-              </span>
-              <span
-                className={`px-2 py-0.5 text-[10px] font-bold rounded-full border flex items-center gap-1 ${
-                  isConnected
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                }`}
-              >
-                <CheckCircle2 className="w-3 h-3" />
-                {isConnected ? 'Firestore Online' : 'Offline'}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              ฐานข้อมูล Cloud Firestore สำหรับจัดเก็บโครงการ, รายการอุปกรณ์ 8 หัวข้อ และคลังเอกสาร (PDF / Word / Excel)
-            </p>
-          </div>
+        {/* Left: Quiet Firebase Metadata */}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <span className="font-semibold text-slate-900">ฐานข้อมูล Firebase Cloud</span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono text-slate-500">{firebaseProjectConfig.projectId}</span>
+          <span aria-hidden="true">·</span>
+          <span className={isConnected ? 'text-emerald-700 font-medium' : 'text-rose-600 font-medium'}>
+            {isConnected ? 'พร้อมเชื่อมต่อ' : 'ออฟไลน์'}
+          </span>
         </div>
 
         {/* Right: Auth & Cloud Sync Controls */}
         <div className="flex flex-wrap items-center gap-2">
           {!isAuthReady ? (
-            <span className="text-xs text-slate-400 flex items-center gap-1.5 px-3 py-1.5">
+            <span className="text-xs text-slate-400 inline-flex items-center gap-1.5">
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-              กำลังตรวจสอบสถานะ Firebase Auth...
+              กำลังตรวจสอบสิทธิ์...
             </span>
           ) : user ? (
             <>
-              <div className="px-2.5 py-1 bg-slate-800 border border-slate-700 rounded-xl text-[11px] text-slate-200 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="truncate max-w-[180px] font-medium">{user.email}</span>
-              </div>
-
+              <span className="text-xs text-slate-600 font-medium mr-1 truncate max-w-[180px]">
+                {user.email}
+              </span>
               <button
                 type="button"
                 onClick={handlePushToCloud}
                 disabled={isSyncing}
-                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-                title="บันทึกข้อมูลโครงการ อุปกรณ์ และคลังเอกสารขึ้น Firebase Firestore"
+                className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isSyncing ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -179,59 +164,55 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
                 )}
                 <span>ซิงค์ขึ้น Firebase</span>
               </button>
-
               <button
                 type="button"
                 onClick={handlePullFromCloud}
                 disabled={isSyncing}
-                className="px-3 py-1.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-                title="ดึงข้อมูลโครงการ อุปกรณ์ และคลังเอกสารจาก Firebase Firestore"
+                className="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 border border-slate-200 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isSyncing ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <DownloadCloud className="w-3.5 h-3.5" />
                 )}
-                <span>ดึงข้อมูลจาก Firebase</span>
+                <span>ดึงจาก Firebase</span>
               </button>
-
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-xl border border-slate-700 transition-all flex items-center gap-1 cursor-pointer"
-                title="ออกจากระบบ Firebase"
+                className="px-2.5 py-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer"
+                title="ออกจากระบบ"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">ออก</span>
+                <span>ออก</span>
               </button>
             </>
           ) : (
             <button
               type="button"
               onClick={handleLogin}
-              className="px-3.5 py-1.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 border border-amber-400/30"
+              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>เข้าสู่ระบบ Google เพื่อซิงค์ Firebase Cloud</span>
+              <span>เข้าสู่ระบบ Google เพื่อซิงค์ข้อมูล</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Sync Feedback / Error Strip */}
       {(statusMessage || errorMessage) && (
         <div
           className={`mt-2.5 pt-2 border-t text-xs flex items-center justify-between gap-2 ${
             errorMessage
-              ? 'border-rose-900/60 text-rose-300'
-              : 'border-slate-800 text-emerald-300'
+              ? 'border-rose-100 text-rose-700'
+              : 'border-slate-100 text-emerald-700'
           }`}
         >
           <div className="flex items-center gap-1.5">
             {errorMessage ? (
-              <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             ) : (
-              <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Cloud className="w-3.5 h-3.5 shrink-0" />
             )}
             <span className="break-all">{errorMessage || statusMessage}</span>
           </div>
@@ -241,7 +222,7 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
               setStatusMessage('');
               setErrorMessage('');
             }}
-            className="text-[11px] text-slate-400 hover:text-white shrink-0 cursor-pointer"
+            className="text-slate-400 hover:text-slate-700 shrink-0 cursor-pointer"
           >
             ปิด
           </button>

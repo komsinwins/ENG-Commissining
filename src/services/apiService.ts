@@ -122,18 +122,25 @@ export const apiService = {
   async createProject(projectData: Partial<Project>): Promise<ApiResponse<Project>> {
     const url = `${getApiBaseUrl()}/projects`;
     
-    // Generate new project structure
+    const inspector = projectData.inspectorName || projectData.engineerName || '';
     const newProject: Project = {
       id: projectData.id || `proj-${Date.now()}`,
       projectName: projectData.projectName || 'โครงการใหม่',
+      installedSystems:
+        Array.isArray(projectData.installedSystems) && projectData.installedSystems.length > 0
+          ? projectData.installedSystems
+          : ['CCTV'],
+      projectManager: projectData.projectManager || '',
+      inspectorName: inspector,
       clientName: projectData.clientName || '',
       installationSite: projectData.installationSite || '',
       projectCode: projectData.projectCode || `PRJ-${Date.now()}`,
       createdDate: new Date().toISOString().split('T')[0],
       updatedDate: new Date().toISOString().split('T')[0],
-      engineerName: projectData.engineerName || '',
+      engineerName: inspector,
       commissioningDate: projectData.commissioningDate || new Date().toISOString().split('T')[0],
       status: projectData.status || 'Draft',
+      notes: projectData.notes || '',
     };
 
     // Save locally first for instant UI response and offline safety

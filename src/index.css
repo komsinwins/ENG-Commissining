@@ -2,68 +2,21 @@
 
 @layer base {
   body {
-    font-family: 'Prompt', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #1e293b;
+    font-family: 'Prompt', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #0f172a;
     background-color: #f8fafc;
     line-height: 1.6;
-    letter-spacing: -0.01em;
-  }
-  
-  h1, h2, h3, h4, h5, h6, .font-heading {
-    font-family: 'Space Grotesk', 'Prompt', sans-serif;
+    letter-spacing: -0.005em;
   }
 
-  /* Monospace & Tabular figures for technical data */
+  h1, h2, h3, h4, h5, h6, .font-heading {
+    font-family: 'Plus Jakarta Sans', 'Prompt', sans-serif;
+    text-wrap: balance;
+  }
+
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
-}
-
-/* Custom Geometric Utilities & Soothing Backgrounds */
-.bg-geometric-grid {
-  background-image: radial-gradient(rgba(59, 130, 246, 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-.bg-geometric-lines {
-  background-size: 40px 40px;
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-}
-
-.bg-geometric-light-lines {
-  background-size: 36px 36px;
-  background-image: 
-    linear-gradient(to right, rgba(30, 41, 59, 0.02) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 41, 59, 0.02) 1px, transparent 1px);
-}
-
-/* Crisp Engineering Card Frames */
-.geo-card {
-  background: #ffffff;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 1rem;
-  box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.02);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.geo-card:hover {
-  border-color: rgba(203, 213, 225, 0.95);
-  box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.06);
-}
-
-.geo-card-dark {
-  background: #1e293b;
-  border: 1px solid rgba(51, 65, 85, 0.7);
-  border-radius: 1rem;
-  box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.25);
-}
-
-/* Geometric Badge */
-.geo-badge {
-  font-family: 'Space Grotesk', sans-serif;
-  letter-spacing: 0.04em;
 }
 
 /* Custom Scrollbar */
@@ -75,22 +28,54 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.65);
+  background: rgba(100, 116, 139, 0.6);
 }
 
-/* Glassmorphism & Subtle Glows */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+/* A4 Portrait Paginated Report Styles */
+.a4-portrait-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 10mm;
+  box-sizing: border-box;
+  background: #ffffff;
 }
 
-.glass-panel-dark {
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .a4-portrait-sheet {
+    width: 210mm !important;
+    height: 297mm !important;
+    min-height: 297mm !important;
+    max-height: 297mm !important;
+    padding: 10mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .a4-portrait-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
 }

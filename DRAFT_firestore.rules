@@ -45,6 +45,9 @@ service cloud.firestore {
           'id',
           'ownerId',
           'projectName',
+          'installedSystems',
+          'projectManager',
+          'inspectorName',
           'clientName',
           'installationSite',
           'projectCode',
@@ -52,9 +55,6 @@ service cloud.firestore {
           'commissioningDate',
           'status',
           'notes',
-          'clickDoProjectId',
-          'clickDoCustomerId',
-          'clickDoProjectCode',
           'createdDate',
           'updatedDate',
           'createdAt',
@@ -64,6 +64,9 @@ service cloud.firestore {
           'id',
           'ownerId',
           'projectName',
+          'installedSystems',
+          'projectManager',
+          'inspectorName',
           'clientName',
           'installationSite',
           'projectCode',
@@ -71,9 +74,6 @@ service cloud.firestore {
           'commissioningDate',
           'status',
           'notes',
-          'clickDoProjectId',
-          'clickDoCustomerId',
-          'clickDoProjectCode',
           'createdDate',
           'updatedDate',
           'createdAt',
@@ -84,6 +84,10 @@ service cloud.firestore {
         isValidId(data.ownerId) &&
         data.ownerId == request.auth.uid &&
         data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 200 &&
+        data.installedSystems is list && data.installedSystems.size() <= 10 &&
+        (data.installedSystems.size() == 0 || (data.installedSystems[0] is string && data.installedSystems[0].size() <= 80)) &&
+        data.projectManager is string && data.projectManager.size() <= 200 &&
+        data.inspectorName is string && data.inspectorName.size() <= 200 &&
         data.clientName is string && data.clientName.size() <= 200 &&
         data.installationSite is string && data.installationSite.size() <= 300 &&
         data.projectCode is string && data.projectCode.size() >= 1 && data.projectCode.size() <= 100 &&
@@ -92,9 +96,6 @@ service cloud.firestore {
         data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
         data.status in ['Draft', 'In Progress', 'Commissioned', 'Approved'] &&
         data.notes is string && data.notes.size() <= 1000 &&
-        data.clickDoProjectId is string && data.clickDoProjectId.size() <= 128 &&
-        data.clickDoCustomerId is string && data.clickDoCustomerId.size() <= 128 &&
-        data.clickDoProjectCode is string && data.clickDoProjectCode.size() <= 128 &&
         data.createdDate is string && data.createdDate.size() >= 1 && data.createdDate.size() <= 50 &&
         data.updatedDate is string && data.updatedDate.size() >= 1 && data.updatedDate.size() <= 50 &&
         data.createdAt is timestamp &&
@@ -111,6 +112,7 @@ service cloud.firestore {
           'deviceType',
           'brand',
           'model',
+          'details',
           'serialNumber',
           'assetNumber',
           'location',
@@ -127,6 +129,7 @@ service cloud.firestore {
           'deviceType',
           'brand',
           'model',
+          'details',
           'serialNumber',
           'assetNumber',
           'location',
@@ -146,12 +149,43 @@ service cloud.firestore {
         data.deviceType is string && data.deviceType.size() >= 1 && data.deviceType.size() <= 200 &&
         data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 150 &&
         data.model is string && data.model.size() >= 1 && data.model.size() <= 150 &&
+        data.details is string && data.details.size() <= 1000 &&
         data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 150 &&
         data.assetNumber is string && data.assetNumber.size() <= 150 &&
-        data.location is string && data.location.size() >= 1 && data.location.size() <= 300 &&
+        data.location is string && data.location.size() <= 300 &&
         data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
         data.status in ['Pending', 'In Progress', 'Passed', 'Failed'] &&
         data.notes is string && data.notes.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidEquipmentCatalog(data, userId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'deviceTypes',
+          'brands',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'deviceTypes',
+          'brands',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == userId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.deviceTypes is list && data.deviceTypes.size() <= 100 &&
+        (data.deviceTypes.size() == 0 || (data.deviceTypes[0] is string && data.deviceTypes[0].size() <= 120)) &&
+        data.brands is list && data.brands.size() <= 100 &&
+        (data.brands.size() == 0 || (data.brands[0] is string && data.brands[0].size() <= 120)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
@@ -239,6 +273,9 @@ service cloud.firestore {
           // Action 1: Update Project Details
           incoming().diff(existing()).affectedKeys().hasOnly([
             'projectName',
+            'installedSystems',
+            'projectManager',
+            'inspectorName',
             'clientName',
             'installationSite',
             'projectCode',
@@ -246,9 +283,6 @@ service cloud.firestore {
             'commissioningDate',
             'status',
             'notes',
-            'clickDoProjectId',
-            'clickDoCustomerId',
-            'clickDoProjectCode',
             'updatedDate',
             'updatedAt'
           ]) ||
@@ -300,6 +334,7 @@ service cloud.firestore {
               'deviceType',
               'brand',
               'model',
+              'details',
               'serialNumber',
               'assetNumber',
               'location',
@@ -380,6 +415,41 @@ service cloud.firestore {
           existing().ownerId == request.auth.uid &&
           isParentProjectEditable(projectId);
       }
+    }
+
+    // 7. Collection Rules: /equipmentCatalogs/{userId}
+    match /equipmentCatalogs/{userId} {
+      allow get: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        existing().ownerId == request.auth.uid;
+
+      allow create: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidEquipmentCatalog(incoming(), userId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidEquipmentCatalog(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt && (
+          // Action 1: Update Device Types and/or Brands Catalog
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceTypes',
+            'brands',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        existing().ownerId == request.auth.uid;
     }
   }
 }
