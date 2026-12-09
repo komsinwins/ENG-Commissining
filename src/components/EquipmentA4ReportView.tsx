@@ -393,7 +393,9 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                                 4. รายละเอียดอุปกรณ์
                               </span>
                               <div className="whitespace-pre-wrap text-[9.5px]">
-                                {item.details || item.notes || '-'}
+                                {item.details !== undefined
+                                  ? item.details || '-'
+                                  : item.notes || '-'}
                               </div>
                             </div>
                             <div className="pt-1 border-t border-slate-200">
@@ -532,8 +534,10 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                           <td className="border border-slate-400 py-1.5 px-1 font-mono text-slate-900 break-all">
                             {item.model || '-'}
                           </td>
-                          <td className="border border-slate-400 py-1.5 px-1 text-slate-800 leading-snug break-words">
-                            {item.details || item.notes || '-'}
+                          <td className="border border-slate-400 py-1.5 px-1 text-slate-800 leading-snug break-words whitespace-pre-wrap">
+                            {item.details !== undefined
+                              ? item.details || '-'
+                              : item.notes || '-'}
                           </td>
                           <td className="border border-slate-400 py-1.5 px-1 font-mono font-bold text-slate-950 break-all">
                             {item.serialNumber || '-'}

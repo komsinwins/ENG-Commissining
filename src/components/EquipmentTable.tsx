@@ -80,6 +80,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [viewingPhotoItem, setViewingPhotoItem] = useState<Equipment | null>(null);
   const [isSerialPoolOpen, setIsSerialPoolOpen] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [inlineEditingDetailsId, setInlineEditingDetailsId] = useState<string | null>(null);
+  const [inlineDetailsDraft, setInlineDetailsDraft] = useState<string>('');
 
   useEffect(() => {
     try {
@@ -228,6 +230,32 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     setIsModalOpen(true);
   };
 
+  const getDisplayDetails = (item: Equipment): string =>
+    item.details !== undefined ? item.details : item.notes || '';
+
+  const handleStartInlineDetailsEdit = (item: Equipment) => {
+    setInlineEditingDetailsId(item.id);
+    setInlineDetailsDraft(getDisplayDetails(item));
+  };
+
+  const handleCancelInlineDetails = () => {
+    setInlineEditingDetailsId(null);
+    setInlineDetailsDraft('');
+  };
+
+  const handleSaveInlineDetails = (item: Equipment) => {
+    const trimmed = inlineDetailsDraft.trim();
+    const updatedItem: Equipment = {
+      ...item,
+      details: trimmed,
+      notes: trimmed ? item.notes || '' : '',
+    };
+    StorageService.saveEquipment(updatedItem);
+    setInlineEditingDetailsId(null);
+    setInlineDetailsDraft('');
+    onRefresh();
+  };
+
   const handleOpenEdit = (item: Equipment) => {
     setCatalog(StorageService.getEquipmentCatalog());
     setEditingItem(item);
@@ -237,7 +265,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     setInlineBrandInput('');
     setForm({
       ...item,
-      details: item.details || '',
+      details: getDisplayDetails(item),
       assetNumber: item.assetNumber || '',
     });
     setIsModalOpen(true);
@@ -325,6 +353,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     const updatedCatalog = StorageService.addEquipmentBrandOption(cleanBrand);
     setCatalog(updatedCatalog);
 
+    const cleanedDetails = form.details?.trim() || '';
     const newItem: Equipment = {
       id: editingItem ? editingItem.id : `eq-${Date.now()}`,
       projectId,
@@ -332,14 +361,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       deviceType: cleanType,
       brand: cleanBrand,
       model: form.model?.trim() || '',
-      details: form.details?.trim() || '',
+      details: cleanedDetails,
       serialNumber: form.serialNumber?.trim() || '',
       beforeImage: form.beforeImage || '',
       afterImage: form.afterImage || '',
       assetNumber: form.assetNumber?.trim() || '',
       location: form.location?.trim() || '',
       status: (form.status as CommissionStatus) || 'Pending',
-      notes: form.notes?.trim() || '',
+      notes: cleanedDetails ? form.notes?.trim() || '' : '',
     };
 
     StorageService.saveEquipment(newItem);
@@ -383,7 +412,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       item.deviceType,
       item.brand,
       item.model,
-      item.details || item.notes || '',
+      getDisplayDetails(item),
       item.serialNumber,
       item.location || '-',
       item.beforeImage ? 'มีรูปภาพ' : 'ไม่มี',
@@ -578,7 +607,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     </div>
                   </th>
                 )}
-                <th className="py-3.5 px-3 text-center w-24">จัดการ</th>
+                <th className="py-3.5 px-3 text-center w-28 sticky right-0 bg-slate-50 border-l border-blue-100/80 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.06)]">
+                  จัดการ
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-blue-50/80 text-slate-800">
@@ -620,11 +651,70 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                       {item.model || '-'}
                     </td>
 
-                    {/* 4. รายละเอียดอุปกรณ์ */}
-                    <td className="py-4 px-3.5 max-w-[240px]">
-                      <div className="text-slate-600 leading-relaxed whitespace-pre-wrap break-words">
-                        {item.details || item.notes || '-'}
-                      </div>
+                    {/* 4. รายละเอียดอุปกรณ์ (คลิกแก้ไขได้โดยตรงในตาราง) */}
+                    <td className="py-3.5 px-3.5 min-w-[220px] max-w-[280px]">
+                      {inlineEditingDetailsId === item.id ? (
+                        <div className="space-y-1.5">
+                          <textarea
+                            rows={3}
+                            autoFocus
+                            value={inlineDetailsDraft}
+                            onChange={(e) => setInlineDetailsDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                handleCancelInlineDetails();
+                              } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveInlineDetails(item);
+                              }
+                            }}
+                            placeholder="พิมพ์รายละเอียดอุปกรณ์..."
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-blue-400 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 text-slate-800 leading-relaxed"
+                          />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleCancelInlineDetails}
+                              className="px-2 py-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md cursor-pointer"
+                            >
+                              ยกเลิก
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveInlineDetails(item)}
+                              className="px-2.5 py-1 text-[11px] font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>บันทึก</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          onClick={() => handleStartInlineDetailsEdit(item)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleStartInlineDetailsEdit(item);
+                            }
+                          }}
+                          title="คลิกเพื่อแก้ไขรายละเอียดอุปกรณ์"
+                          className="group/details cursor-pointer rounded-lg p-1.5 -m-1.5 hover:bg-blue-50/70 border border-transparent hover:border-blue-200/80 transition-colors"
+                        >
+                          <div className="text-slate-600 leading-relaxed whitespace-pre-wrap break-words">
+                            {getDisplayDetails(item) || (
+                              <span className="text-slate-400 italic">คลิกเพื่อเพิ่มรายละเอียด...</span>
+                            )}
+                          </div>
+                          <div className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-blue-600 opacity-75 group-hover/details:opacity-100 transition-opacity">
+                            <Edit2 className="w-2.5 h-2.5" />
+                            <span>แก้ไขรายละเอียด</span>
+                          </div>
+                        </div>
+                      )}
                     </td>
 
                     {/* 5. หมายเลขซีเรียลนัมเบอร์ */}
@@ -729,8 +819,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                       </td>
                     )}
 
-                    {/* จัดการ */}
-                    <td className="py-4 px-2.5 text-center">
+                    {/* จัดการ (Sticky Right) */}
+                    <td className="py-4 px-2.5 text-center sticky right-0 bg-white border-l border-blue-50 shadow-[-4px_0_8px_-4px_rgba(15,23,42,0.05)]">
                       {pendingDeleteId === item.id ? (
                         <div className="flex flex-col items-center gap-1">
                           <button
@@ -753,10 +843,11 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(item)}
-                            className="p-1.5 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                            title="แก้ไขรายการ"
+                            className="px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50/80 hover:bg-blue-100 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            title="แก้ไขข้อมูลอุปกรณ์ทั้งหมด"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            <Edit2 className="w-3 h-3" />
+                            <span>แก้ไข</span>
                           </button>
                           <button
                             type="button"
@@ -1216,7 +1307,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               4. รายละเอียดอุปกรณ์ (Specifications & Details)
             </label>
             <textarea
-              rows={2}
+              rows={3}
               placeholder="ระบุสเปก ความละเอียด จำนวนพอร์ต หรือรายละเอียดประกอบสินค้า..."
               value={form.details || ''}
               onChange={(e) => setForm({ ...form, details: e.target.value })}
