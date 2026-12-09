@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { SpellCheck2, History, BookOpen, Database, X, Trash2 } from 'lucide-react';
 import { InputHistoryService, InputSuggestion } from '../services/inputHistoryService';
 
@@ -6,7 +7,6 @@ type EditableEl = HTMLInputElement | HTMLTextAreaElement;
 
 const SKIP_INPUT_TYPES = new Set([
   'password',
-  'number',
   'date',
   'time',
   'datetime-local',
@@ -23,9 +23,9 @@ const SKIP_INPUT_TYPES = new Set([
   'reset',
 ]);
 
-// Technical code/ID fields where browser red spellcheck underlines are undesirable
-const TECHNICAL_FIELD_PATTERN =
-  /(ip\s*address|subnet|gateway|mac\s*address|vlan|vid|serial|s\/n|ซีเรียล|ครุภัณฑ์|asset|password|รหัสผ่าน|port|พอร์ต|bitrate|fps|db|rssi|speedtest|url|link|รหัสโครงการ)/i;
+// Strictly numeric / technical code fields where browser red spellcheck squiggles add noise
+const STRICT_CODE_FIELD_PATTERN =
+  /^(ip\s*address|subnet\s*mask|gateway|mac\s*address|vlan\s*id|vid|serial|s\/n|password|รหัสผ่าน|รหัสโครงการ)$/i;
 
 function isEligibleElement(target: EventTarget | null): target is EditableEl {
   if (!target || !(target instanceof HTMLElement)) return false;
@@ -39,9 +39,6 @@ function isEligibleElement(target: EventTarget | null): target is EditableEl {
     const type = (target.type || 'text').toLowerCase();
     if (SKIP_INPUT_TYPES.has(type)) return false;
     if (target.readOnly || target.disabled) return false;
-    // Skip pure filter/search bars so typing search filters stays unobstructed
-    const placeholder = (target.placeholder || '').trim();
-    if (placeholder.startsWith('ค้นหา') || type === 'search') return false;
     return true;
   }
 
@@ -51,7 +48,7 @@ function isEligibleElement(target: EventTarget | null): target is EditableEl {
 function getFieldDescriptor(el: EditableEl): string {
   if (el.dataset.autocompleteKey) return el.dataset.autocompleteKey;
 
-  // Look for explicit <label for="...">
+  // 1. Explicit <label for="...">
   if (el.id) {
     const linked = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
     if (linked?.textContent?.trim()) {
@@ -59,7 +56,7 @@ function getFieldDescriptor(el: EditableEl): string {
     }
   }
 
-  // Look for nearest enclosing or sibling <label> inside the same form group
+  // 2. Nearest <label> in parent or grandparent form group
   const parent = el.parentElement;
   if (parent) {
     const label = parent.querySelector('label');
@@ -75,8 +72,21 @@ function getFieldDescriptor(el: EditableEl): string {
     }
   }
 
+  // 3. Inside an inline table cell (<td>) -> grab matching column <th> header text
+  const td = el.closest('td');
+  if (td) {
+    const table = td.closest('table');
+    const ths = table?.querySelectorAll('thead tr:last-child th');
+    if (ths && ths[td.cellIndex]?.textContent?.trim()) {
+      return ths[td.cellIndex].textContent!.trim().replace(/\*/g, '').slice(0, 60);
+    }
+  }
+
+  // 4. aria-label, name, placeholder, title
+  if (el.getAttribute('aria-label')) return el.getAttribute('aria-label')!.slice(0, 60);
   if (el.name) return el.name;
   if (el.placeholder) return el.placeholder.slice(0, 60);
+  if (el.title) return el.title.slice(0, 60);
   return 'general';
 }
 
@@ -85,7 +95,6 @@ function getActiveTokenInfo(el: EditableEl): { token: string; start: number; end
   const caret = el.selectionStart ?? value.length;
   const beforeCaret = value.slice(0, caret);
 
-  // Split by whitespace or newline to isolate the current word/token
   const match = beforeCaret.match(/([^\s\n]+)$/);
   if (!match) {
     return { token: '', start: caret, end: caret };
@@ -110,11 +119,25 @@ function setNativeInputValue(el: EditableEl, nextValue: string): void {
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+function applySpellcheckAttribute(el: EditableEl, enabled: boolean): void {
+  const descriptor = getFieldDescriptor(el).trim();
+  const isStrictCode =
+    STRICT_CODE_FIELD_PATTERN.test(descriptor) ||
+    (el instanceof HTMLInputElement && (el.type || '').toLowerCase() === 'number');
+  el.spellcheck = enabled && !isStrictCode;
+  el.setAttribute('lang', 'th');
+  // Disable browser's native autofill dropdown so our smart popover is never obstructed
+  if (!el.getAttribute('autocomplete')) {
+    el.setAttribute('autocomplete', 'off');
+  }
+}
+
 export const SmartInputAssistant: React.FC = () => {
   const activeElRef = useRef<EditableEl | null>(null);
   const fieldKeyRef = useRef<string>('general');
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const recordTimerRef = useRef<number | null>(null);
 
   const [isVisible, setIsVisible] = useState(false);
   const [suggestions, setSuggestions] = useState<InputSuggestion[]>([]);
@@ -136,49 +159,50 @@ export const SmartInputAssistant: React.FC = () => {
     setPositionTick((t) => t + 1);
   }, []);
 
-  const applySuggestion = useCallback(
-    (suggestion: InputSuggestion) => {
-      const el = activeElRef.current;
-      if (!el) return;
+  const applySuggestion = useCallback((suggestion: InputSuggestion) => {
+    const el = activeElRef.current;
+    if (!el) return;
 
-      if (hideTimerRef.current) {
-        window.clearTimeout(hideTimerRef.current);
-        hideTimerRef.current = null;
-      }
+    if (hideTimerRef.current) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
 
-      let nextValue = suggestion.text;
-      let nextCaret = nextValue.length;
+    let nextValue = suggestion.text;
+    let nextCaret = nextValue.length;
 
-      if (suggestion.replaceMode === 'token') {
-        const { start, end } = getActiveTokenInfo(el);
-        const currentVal = el.value || '';
-        const prefix = currentVal.slice(0, start);
-        const suffix = currentVal.slice(end);
-        nextValue = `${prefix}${suggestion.text}${suffix}`;
-        nextCaret = prefix.length + suggestion.text.length;
-      }
+    if (suggestion.replaceMode === 'token') {
+      const { start, end } = getActiveTokenInfo(el);
+      const currentVal = el.value || '';
+      const prefix = currentVal.slice(0, start);
+      const suffix = currentVal.slice(end);
+      nextValue = `${prefix}${suggestion.text}${suffix}`;
+      nextCaret = prefix.length + suggestion.text.length;
+    }
 
-      setNativeInputValue(el, nextValue);
-      InputHistoryService.recordInput(fieldKeyRef.current, suggestion.text);
+    setNativeInputValue(el, nextValue);
+    InputHistoryService.recordInput(fieldKeyRef.current, suggestion.text);
 
-      // Keep focus and move cursor neatly to the end of inserted phrase
-      el.focus();
-      try {
-        el.setSelectionRange(nextCaret, nextCaret);
-      } catch {
-        // ignore selection errors on non-selectable input types
-      }
+    el.focus();
+    try {
+      el.setSelectionRange(nextCaret, nextCaret);
+    } catch {
+      // ignore selection errors on input types that don't support selectionRange
+    }
 
-      setIsVisible(false);
-      setActiveIndex(-1);
-    },
-    []
-  );
+    setIsVisible(false);
+    setActiveIndex(-1);
+  }, []);
 
   // Position the floating popover right under (or above) the active input via CSS custom properties
   useLayoutEffect(() => {
     if (!isVisible || !activeElRef.current || !popoverRef.current) return;
     const rect = activeElRef.current.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      setIsVisible(false);
+      return;
+    }
+
     const popEl = popoverRef.current;
     const viewportH = window.innerHeight;
     const viewportW = window.innerWidth;
@@ -196,7 +220,37 @@ export const SmartInputAssistant: React.FC = () => {
     popEl.style.setProperty('--sia-width', `${Math.round(width)}px`);
   }, [isVisible, suggestions, positionTick]);
 
-  // Global DOM listeners for focus, typing, keyboard navigation, and history recording
+  // Apply native spellcheck attribute across all mounted inputs & textareas automatically
+  useEffect(() => {
+    const applyToAll = (root: ParentNode) => {
+      root.querySelectorAll('input, textarea').forEach((node) => {
+        if (isEligibleElement(node)) {
+          applySpellcheckAttribute(node, spellcheckEnabled);
+        }
+      });
+    };
+
+    applyToAll(document);
+
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        m.addedNodes.forEach((added) => {
+          if (added instanceof HTMLElement) {
+            if (isEligibleElement(added)) {
+              applySpellcheckAttribute(added, spellcheckEnabled);
+            } else if (added.querySelector) {
+              applyToAll(added);
+            }
+          }
+        });
+      }
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [spellcheckEnabled]);
+
+  // Global DOM listeners for focus, typing, click, scroll, and history recording
   useEffect(() => {
     const handleFocusIn = (e: FocusEvent) => {
       if (hideTimerRef.current) {
@@ -212,20 +266,33 @@ export const SmartInputAssistant: React.FC = () => {
 
       const el = e.target;
       activeElRef.current = el;
-
-      // Enable native Thai + English browser spellcheck on descriptive fields automatically
-      const descriptor = getFieldDescriptor(el);
-      const isTechnical = TECHNICAL_FIELD_PATTERN.test(descriptor);
-      el.spellcheck = spellcheckEnabled && !isTechnical;
-      el.setAttribute('lang', 'th');
-
+      applySpellcheckAttribute(el, spellcheckEnabled);
       updateSuggestionsForElement(el);
+    };
+
+    const handleClick = (e: MouseEvent) => {
+      // Re-open suggestions when clicking an already-focused input
+      if (isEligibleElement(e.target) && document.activeElement === e.target) {
+        activeElRef.current = e.target;
+        updateSuggestionsForElement(e.target);
+      }
     };
 
     const handleInput = (e: Event) => {
       if (!isEligibleElement(e.target)) return;
-      activeElRef.current = e.target;
-      updateSuggestionsForElement(e.target);
+      const el = e.target;
+      activeElRef.current = el;
+      updateSuggestionsForElement(el);
+
+      // Debounced auto-record in case modal closes immediately after typing
+      if (recordTimerRef.current) window.clearTimeout(recordTimerRef.current);
+      const snapshotField = getFieldDescriptor(el);
+      const snapshotValue = el.value;
+      recordTimerRef.current = window.setTimeout(() => {
+        if (snapshotValue.trim().length >= 2) {
+          InputHistoryService.recordInput(snapshotField, snapshotValue);
+        }
+      }, 1500);
     };
 
     const handleFocusOut = (e: FocusEvent) => {
@@ -264,6 +331,7 @@ export const SmartInputAssistant: React.FC = () => {
     };
 
     document.addEventListener('focusin', handleFocusIn, true);
+    document.addEventListener('click', handleClick, true);
     document.addEventListener('input', handleInput, true);
     document.addEventListener('focusout', handleFocusOut, true);
     document.addEventListener('submit', handleSubmit, true);
@@ -272,16 +340,18 @@ export const SmartInputAssistant: React.FC = () => {
 
     return () => {
       document.removeEventListener('focusin', handleFocusIn, true);
+      document.removeEventListener('click', handleClick, true);
       document.removeEventListener('input', handleInput, true);
       document.removeEventListener('focusout', handleFocusOut, true);
       document.removeEventListener('submit', handleSubmit, true);
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+      if (recordTimerRef.current) window.clearTimeout(recordTimerRef.current);
     };
   }, [spellcheckEnabled, updateSuggestionsForElement]);
 
-  // Keyboard navigation when popover is visible
+  // Keyboard navigation when popover is visible (capture phase so Esc dismisses popover before Modal)
   useEffect(() => {
     if (!isVisible || suggestions.length === 0) return;
 
@@ -296,6 +366,7 @@ export const SmartInputAssistant: React.FC = () => {
         setActiveIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
       } else if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         setIsVisible(false);
         setActiveIndex(-1);
       } else if (e.key === 'Tab' && activeIndex >= 0 && suggestions[activeIndex]) {
@@ -303,12 +374,13 @@ export const SmartInputAssistant: React.FC = () => {
         applySuggestion(suggestions[activeIndex]);
       } else if (e.key === 'Enter' && activeIndex >= 0 && suggestions[activeIndex]) {
         e.preventDefault();
+        e.stopPropagation();
         applySuggestion(suggestions[activeIndex]);
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown, true);
-    return () => document.removeEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isVisible, suggestions, activeIndex, applySuggestion]);
 
   const handleDeleteEntry = (e: React.MouseEvent, text: string) => {
@@ -327,8 +399,7 @@ export const SmartInputAssistant: React.FC = () => {
     setSpellcheckEnabled(next);
     InputHistoryService.setSpellcheckEnabled(next);
     if (activeElRef.current) {
-      const isTechnical = TECHNICAL_FIELD_PATTERN.test(getFieldDescriptor(activeElRef.current));
-      activeElRef.current.spellcheck = next && !isTechnical;
+      applySpellcheckAttribute(activeElRef.current, next);
       updateSuggestionsForElement(activeElRef.current);
     }
   };
@@ -379,12 +450,14 @@ export const SmartInputAssistant: React.FC = () => {
     }
   };
 
-  return (
+  const popoverNode = (
     <div
       ref={popoverRef}
       role="listbox"
       aria-label="คำแนะนำการสะกดคำและประวัติคำที่เคยพิมพ์"
-      className="smart-input-popover fixed z-[9999] bg-white border border-slate-200 rounded-xl shadow-[0_12px_32px_-8px_rgba(15,23,42,0.18)] overflow-hidden print:hidden"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      className="smart-input-popover fixed z-[99999] bg-white border border-slate-200 rounded-xl shadow-[0_14px_36px_-8px_rgba(15,23,42,0.22)] overflow-hidden print:hidden pointer-events-auto"
     >
       {/* Suggestion Items */}
       <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
@@ -399,6 +472,7 @@ export const SmartInputAssistant: React.FC = () => {
               aria-selected={isHighlighted}
               onMouseDown={(e) => {
                 e.preventDefault();
+                e.stopPropagation();
                 applySuggestion(item);
               }}
               onMouseEnter={() => setActiveIndex(idx)}
@@ -467,4 +541,6 @@ export const SmartInputAssistant: React.FC = () => {
       </div>
     </div>
   );
+
+  return createPortal(popoverNode, document.body);
 };

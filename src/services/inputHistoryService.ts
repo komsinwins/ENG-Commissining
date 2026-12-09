@@ -1,5 +1,5 @@
 // Service for storing previously typed phrases per field/globally and providing
-// Thai + Engineering spellcheck corrections & autocomplete suggestions.
+// Thai + Engineering spellcheck corrections & autocomplete suggestions across all inputs.
 
 export interface HistoryEntry {
   text: string;
@@ -22,12 +22,11 @@ export interface InputSuggestion {
 }
 
 const HISTORY_STORAGE_KEY = 'commissioning_input_history_v1';
-const MAX_FIELD_ITEMS = 40;
-const MAX_GLOBAL_ITEMS = 350;
+const MAX_FIELD_ITEMS = 50;
+const MAX_GLOBAL_ITEMS = 400;
 
 // Common Thai & English typos mapped directly to accurate spelling
 const COMMON_TYPO_MAP: Record<string, string> = {
-  // Thai common engineering & general typos
   ก้องวงจรปิด: 'กล้องวงจรปิด',
   กล้องวงจรปิ: 'กล้องวงจรปิด',
   กล้องวงจรปิต: 'กล้องวงจรปิด',
@@ -128,79 +127,86 @@ const COMMON_TYPO_MAP: Record<string, string> = {
   floot: 'Floor',
 };
 
-// Curated Thai & English domain terms for commissioning & building systems
+// Categorized Thai & English domain vocabulary for smart empty-field & typing suggestions
+const CATEGORY_DICTIONARY: Record<string, string[]> = {
+  location: [
+    'ห้องเซิร์ฟเวอร์ (Server Room)',
+    'ห้องควบคุม (Control Room)',
+    'ห้องประชุมใหญ่',
+    'ห้องประชุมย่อย',
+    'โถงทางเดิน',
+    'ทางเข้าหลัก',
+    'ประตูทางเข้า',
+    'ประตูทางออก',
+    'ลานจอดรถ',
+    'อาคารสำนักงาน',
+    'ชั้น 1',
+    'ชั้น 2',
+    'ชั้น 3',
+    'ชั้น 4',
+    'ชั้น 5',
+    'ชั้นดาดฟ้า',
+    'หน้าลิฟต์โดยสาร',
+    'บันไดหนีไฟ',
+    'ป้อมรักษาความปลอดภัย',
+    'เคาน์เตอร์ประชาสัมพันธ์',
+  ],
+  details: [
+    'ติดตั้งเรียบร้อยแล้ว',
+    'ทดสอบการทำงานปกติ',
+    'ผ่านการทดสอบและพร้อมใช้งาน',
+    'ภาพคมชัด มุมมองถูกต้องตามแบบ',
+    'บันทึกภาพและดูย้อนหลังได้ปกติ',
+    'สัญญาณเสียงดังชัดเจน ไม่มีเสียงหอน',
+    'เชื่อมต่อระบบเครือข่ายปกติ',
+    'ปลดล็อกอัตโนมัติเมื่อเกิดเหตุเพลิงไหม้',
+    'เข้าสายและติดป้ายกำกับเรียบร้อย',
+    'ตั้งค่า IP Address และ VLAN เรียบร้อย',
+    'ตรวจสอบสัญญาณ Wi-Fi ครอบคลุมพื้นที่ปกติ',
+    'ส่งมอบงานเรียบร้อย',
+    'รอตรวจสอบเพิ่มเติม',
+  ],
+  device: [
+    'กล้องวงจรปิด',
+    'กล้องวงจรปิด IP Camera',
+    'กล้องโดม (Dome Camera)',
+    'กล้องกระบอก (Bullet Camera)',
+    'กล้องหมุนรอบทิศทาง (PTZ Camera)',
+    'เครื่องบันทึกภาพ NVR',
+    'สวิตช์เครือข่าย (Network Switch)',
+    'สวิตช์จ่ายไฟ PoE Switch',
+    'อุปกรณ์กระจายสัญญาณ Access Point',
+    'ตู้แร็ค (Rack Cabinet)',
+    'ตู้ควบคุมระบบ (Control Panel)',
+    'ตู้ควบคุม Fire Alarm (FACP)',
+    'หัวอ่านบัตร (Card Reader)',
+    'เครื่องสแกนใบหน้า (Face Scan)',
+    'กลอนแม่เหล็กไฟฟ้า (EM Lock)',
+    'ปุ่มกดออก (Exit Switch)',
+    'ชุดควบคุมประตู (Access Controller)',
+    'ลำโพงติดเพดาน (Ceiling Speaker)',
+    'ลำโพงติดผนัง (Wall Speaker)',
+    'ลำโพงฮอร์น (Horn Speaker)',
+    'เครื่องขยายเสียง (Amplifier)',
+    'เครื่องควบคุมชุดประชุม',
+    'ไมโครโฟนประธาน (Chairman Unit)',
+    'ไมโครโฟนผู้ร่วมประชุม (Delegate Unit)',
+    'อุปกรณ์ตรวจจับควัน (Smoke Detector)',
+    'อุปกรณ์ตรวจจับความร้อน (Heat Detector)',
+    'อุปกรณ์แจ้งเหตุด้วยมือ (Manual Call Point)',
+    'กระดิ่งแจ้งเหตุเพลิงไหม้ (Alarm Bell)',
+    'เครื่องสำรองไฟ UPS',
+    'สายสัญญาณ LAN CAT6',
+    'สายสัญญาณ Fiber Optic',
+  ],
+  role: ['ผู้ดำเนินงานโครงการ', 'ผู้ตรวจสอบและตั้งค่าระบบ', 'ผู้ตรวจรับงาน'],
+};
+
 export const THAI_ENGINEERING_DICTIONARY: string[] = [
-  // Equipment & systems
-  'กล้องวงจรปิด',
-  'กล้องวงจรปิด IP Camera',
-  'กล้องโดม (Dome Camera)',
-  'กล้องกระบอก (Bullet Camera)',
-  'กล้องหมุนรอบทิศทาง (PTZ Camera)',
-  'เครื่องบันทึกภาพ NVR',
-  'สวิตช์เครือข่าย (Network Switch)',
-  'สวิตช์จ่ายไฟ PoE Switch',
-  'อุปกรณ์กระจายสัญญาณ Access Point',
-  'ตู้แร็ค (Rack Cabinet)',
-  'ตู้ควบคุมระบบ (Control Panel)',
-  'ตู้ควบคุม Fire Alarm (FACP)',
-  'หัวอ่านบัตร (Card Reader)',
-  'เครื่องสแกนใบหน้า (Face Scan)',
-  'กลอนแม่เหล็กไฟฟ้า (EM Lock)',
-  'ปุ่มกดออก (Exit Switch)',
-  'ชุดควบคุมประตู (Access Controller)',
-  'ลำโพงติดเพดาน (Ceiling Speaker)',
-  'ลำโพงติดผนัง (Wall Speaker)',
-  'ลำโพงฮอร์น (Horn Speaker)',
-  'เครื่องขยายเสียง (Amplifier)',
-  'เครื่องควบคุมชุดประชุม',
-  'ไมโครโฟนประธาน (Chairman Unit)',
-  'ไมโครโฟนผู้ร่วมประชุม (Delegate Unit)',
-  'อุปกรณ์ตรวจจับควัน (Smoke Detector)',
-  'อุปกรณ์ตรวจจับความร้อน (Heat Detector)',
-  'อุปกรณ์แจ้งเหตุด้วยมือ (Manual Call Point)',
-  'กระดิ่งแจ้งเหตุเพลิงไหม้ (Alarm Bell)',
-  'เครื่องสำรองไฟ UPS',
-  'สายสัญญาณ LAN CAT6',
-  'สายสัญญาณ Fiber Optic',
-  // Locations
-  'ห้องเซิร์ฟเวอร์ (Server Room)',
-  'ห้องควบคุม (Control Room)',
-  'ห้องประชุมใหญ่',
-  'ห้องประชุมย่อย',
-  'โถงทางเดิน',
-  'ทางเข้าหลัก',
-  'ประตูทางเข้า',
-  'ประตูทางออก',
-  'ลานจอดรถ',
-  'อาคารสำนักงาน',
-  'ชั้น 1',
-  'ชั้น 2',
-  'ชั้น 3',
-  'ชั้น 4',
-  'ชั้น 5',
-  'ชั้นดาดฟ้า',
-  'หน้าลิฟต์โดยสาร',
-  'บันไดหนีไฟ',
-  'ป้อมรักษาความปลอดภัย',
-  'เคาน์เตอร์ประชาสัมพันธ์',
-  // Details, testing & handover notes
-  'ติดตั้งเรียบร้อยแล้ว',
-  'ทดสอบการทำงานปกติ',
-  'ผ่านการทดสอบและพร้อมใช้งาน',
-  'ภาพคมชัด มุมมองถูกต้องตามแบบ',
-  'บันทึกภาพและดูย้อนหลังได้ปกติ',
-  'สัญญาณเสียงดังชัดเจน ไม่มีเสียงหอน',
-  'เชื่อมต่อระบบเครือข่ายปกติ',
-  'ปลดล็อกอัตโนมัติเมื่อเกิดเหตุเพลิงไหม้',
-  'เข้าสายและติดป้ายกำกับเรียบร้อย',
-  'ตั้งค่า IP Address และ VLAN เรียบร้อย',
-  'ตรวจสอบสัญญาณ Wi-Fi ครอบคลุมพื้นที่ปกติ',
-  'ส่งมอบงานเรียบร้อย',
-  'รอตรวจสอบเพิ่มเติม',
-  // Roles
-  'ผู้ดำเนินงานโครงการ',
-  'ผู้ตรวจสอบและตั้งค่าระบบ',
-  'ผู้ตรวจรับงาน',
+  ...CATEGORY_DICTIONARY.device,
+  ...CATEGORY_DICTIONARY.location,
+  ...CATEGORY_DICTIONARY.details,
+  ...CATEGORY_DICTIONARY.role,
 ];
 
 const DEFAULT_STORE: InputHistoryStore = {
@@ -209,7 +215,13 @@ const DEFAULT_STORE: InputHistoryStore = {
   spellcheckEnabled: true,
 };
 
-let cachedProjectTerms: { terms: string[]; fetchedAt: number } | null = null;
+interface HarvestedProjectData {
+  all: string[];
+  byCategory: Record<string, string[]>;
+  fetchedAt: number;
+}
+
+let cachedProjectData: HarvestedProjectData | null = null;
 
 function loadStore(): InputHistoryStore {
   try {
@@ -252,7 +264,6 @@ function upsertEntry(list: HistoryEntry[], text: string, maxLen: number): Histor
   }
 
   next.sort((a, b) => {
-    // Prioritize recency combined with usage count
     const scoreA = a.count * 2 + (now - a.lastUsed < 1000 * 60 * 60 * 24 * 7 ? 3 : 0);
     const scoreB = b.count * 2 + (now - b.lastUsed < 1000 * 60 * 60 * 24 * 7 ? 3 : 0);
     if (scoreB !== scoreA) return scoreB - scoreA;
@@ -290,64 +301,117 @@ function damerauLevenshtein(a: string, b: string, maxDist = 2): number {
   return dp[lenA][lenB];
 }
 
-// Harvest existing useful text values already stored in the app's localStorage
-function getHarvestedProjectTerms(): string[] {
+function inferFieldCategory(fieldKey: string): string {
+  const k = fieldKey.toLowerCase();
+  if (/(ตำแหน่ง|จุดติดตั้ง|สถานที่|ห้อง|ชั้น|โซน|zone|location|site|rack|ตู้)/i.test(k)) {
+    return 'location';
+  }
+  if (/(รายละเอียด|หมายเหตุ|ผลทดสอบ|ตรวจรับ|note|detail|remark|description|interlock)/i.test(k)) {
+    return 'details';
+  }
+  if (/(รุ่น|model)/i.test(k)) {
+    return 'model';
+  }
+  if (/(ยี่ห้อ|brand)/i.test(k)) {
+    return 'brand';
+  }
+  if (/(ip|gateway|subnet)/i.test(k)) {
+    return 'network';
+  }
+  if (/(ssid|wi-?fi)/i.test(k)) {
+    return 'ssid';
+  }
+  if (/(ผู้|ชื่อผู้|ลูกค้า|client|inspector|engineer|manager)/i.test(k)) {
+    return 'person';
+  }
+  if (/(อุปกรณ์|กล้อง|สวิตช์|switch|ประตู|door|เครื่อง|ลำโพง|ไมค์|camera|device|connected)/i.test(k)) {
+    return 'device';
+  }
+  return 'general';
+}
+
+// Harvest existing text values stored across the app's localStorage, bucketed by category
+function getHarvestedProjectData(): HarvestedProjectData {
   const now = Date.now();
-  if (cachedProjectTerms && now - cachedProjectTerms.fetchedAt < 25000) {
-    return cachedProjectTerms.terms;
+  if (cachedProjectData && now - cachedProjectData.fetchedAt < 20000) {
+    return cachedProjectData;
   }
 
-  const candidateFields = new Set([
-    'projectName',
-    'clientName',
-    'installationSite',
-    'projectManager',
-    'inspectorName',
-    'engineerName',
-    'deviceType',
-    'brand',
-    'model',
-    'details',
-    'location',
-    'notes',
-    'cameraName',
-    'recorderName',
-    'doorName',
-    'zone',
-    'panelName',
-    'switchName',
-    'connectedDevice',
-    'apName',
-    'hostname',
-    'ssid',
-    'zoneName',
-    'roomName',
-    'description',
-    'vlanName',
-    'deviceName',
-  ]);
+  const fieldCategoryMap: Record<string, string> = {
+    projectName: 'general',
+    clientName: 'person',
+    installationSite: 'location',
+    projectManager: 'person',
+    inspectorName: 'person',
+    engineerName: 'person',
+    inspectedBy: 'person',
+    deviceType: 'device',
+    brand: 'brand',
+    model: 'model',
+    details: 'details',
+    location: 'location',
+    notes: 'details',
+    cameraName: 'device',
+    recorderName: 'device',
+    doorName: 'device',
+    zone: 'location',
+    zoneName: 'location',
+    roomName: 'location',
+    panelName: 'device',
+    switchName: 'device',
+    connectedDevice: 'device',
+    apName: 'device',
+    hostname: 'device',
+    ssid: 'ssid',
+    description: 'details',
+    vlanName: 'network',
+    deviceName: 'device',
+    testResult: 'details',
+    interlockFunction: 'details',
+    ipAddress: 'network',
+    gateway: 'network',
+    subnetMask: 'network',
+  };
 
-  const found = new Set<string>();
+  const allSet = new Set<string>();
+  const byCategorySets: Record<string, Set<string>> = {};
+
+  const addTerm = (cat: string, val: string) => {
+    const trimmed = val.trim();
+    if (trimmed.length < 2 || trimmed.length > 130 || trimmed.startsWith('data:image')) return;
+    allSet.add(trimmed);
+    if (!byCategorySets[cat]) byCategorySets[cat] = new Set<string>();
+    byCategorySets[cat].add(trimmed);
+  };
+
+  const scanObject = (obj: Record<string, unknown>) => {
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string' && fieldCategoryMap[k]) {
+        addTerm(fieldCategoryMap[k], v);
+      } else if (Array.isArray(v)) {
+        for (const sub of v) {
+          if (sub && typeof sub === 'object') {
+            scanObject(sub as Record<string, unknown>);
+          }
+        }
+      }
+    }
+  };
+
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (!key || !key.startsWith('commissioning_') || key === HISTORY_STORAGE_KEY) continue;
       const raw = localStorage.getItem(key);
-      if (!raw || raw.length > 500000) continue;
+      if (!raw || raw.length > 600000) continue;
       if (raw[0] !== '[' && raw[0] !== '{') continue;
 
       try {
         const parsed = JSON.parse(raw);
         const items = Array.isArray(parsed) ? parsed : [parsed];
-        for (const obj of items) {
-          if (!obj || typeof obj !== 'object') continue;
-          for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-            if (typeof v === 'string' && candidateFields.has(k)) {
-              const trimmed = v.trim();
-              if (trimmed.length >= 2 && trimmed.length <= 120 && !trimmed.startsWith('data:image')) {
-                found.add(trimmed);
-              }
-            }
+        for (const item of items) {
+          if (item && typeof item === 'object') {
+            scanObject(item as Record<string, unknown>);
           }
         }
       } catch {
@@ -358,9 +422,17 @@ function getHarvestedProjectTerms(): string[] {
     // ignore storage read errors
   }
 
-  const terms = Array.from(found).slice(0, 300);
-  cachedProjectTerms = { terms, fetchedAt: now };
-  return terms;
+  const byCategory: Record<string, string[]> = {};
+  for (const [cat, set] of Object.entries(byCategorySets)) {
+    byCategory[cat] = Array.from(set).slice(0, 120);
+  }
+
+  cachedProjectData = {
+    all: Array.from(allSet).slice(0, 350),
+    byCategory,
+    fetchedAt: now,
+  };
+  return cachedProjectData;
 }
 
 export const InputHistoryService = {
@@ -377,13 +449,11 @@ export const InputHistoryService = {
   recordInput(fieldKey: string, rawValue: string): void {
     const trimmed = rawValue.trim();
     if (trimmed.length < 2 || trimmed.length > 180) return;
-    // Skip pure numbers or data URLs
     if (/^\d+$/.test(trimmed) || trimmed.startsWith('data:')) return;
 
     const store = loadStore();
     const safeFieldKey = (fieldKey || 'general').trim().toLowerCase().slice(0, 60);
 
-    // Record full phrase
     store.byField[safeFieldKey] = upsertEntry(
       store.byField[safeFieldKey] || [],
       trimmed,
@@ -391,7 +461,6 @@ export const InputHistoryService = {
     );
     store.global = upsertEntry(store.global, trimmed, MAX_GLOBAL_ITEMS);
 
-    // For multiline text, also store each meaningful line individually
     if (trimmed.includes('\n')) {
       const lines = trimmed
         .split('\n')
@@ -408,7 +477,7 @@ export const InputHistoryService = {
     }
 
     saveStore(store);
-    cachedProjectTerms = null;
+    cachedProjectData = null;
   },
 
   removeHistoryItem(fieldKey: string, text: string): void {
@@ -442,9 +511,12 @@ export const InputHistoryService = {
   ): InputSuggestion[] {
     const store = loadStore();
     const safeFieldKey = (fieldKey || 'general').trim().toLowerCase().slice(0, 60);
+    const category = inferFieldCategory(safeFieldKey);
     const fieldEntries = store.byField[safeFieldKey] || [];
     const globalEntries = store.global || [];
-    const projectTerms = getHarvestedProjectTerms();
+    const projectData = getHarvestedProjectData();
+    const categoryProjectTerms = projectData.byCategory[category] || [];
+    const categoryDictTerms = CATEGORY_DICTIONARY[category] || [];
 
     const query = fullValue.trim();
     const queryLower = query.toLowerCase();
@@ -463,9 +535,9 @@ export const InputHistoryService = {
       results.push(item);
     };
 
-    // CASE A: Input is empty -> show most useful previously typed items for THIS field
+    // CASE A: Input is empty on focus -> show field history first, then category-matched project data & dictionary!
     if (!query) {
-      for (const entry of fieldEntries.slice(0, 6)) {
+      for (const entry of fieldEntries.slice(0, 5)) {
         pushUnique({
           text: entry.text,
           source: 'field_history',
@@ -473,12 +545,32 @@ export const InputHistoryService = {
           canDelete: true,
         });
       }
-      return results;
+
+      if (results.length < 6) {
+        for (const term of categoryProjectTerms.slice(0, 4)) {
+          pushUnique({
+            text: term,
+            source: 'project_data',
+            replaceMode: 'full',
+          });
+        }
+      }
+
+      if (results.length < 6) {
+        for (const term of categoryDictTerms.slice(0, 4)) {
+          pushUnique({
+            text: term,
+            source: 'dictionary',
+            replaceMode: 'full',
+          });
+        }
+      }
+
+      return results.slice(0, 6);
     }
 
-    // 1. Spellcheck & Typo Corrections (active token or full query)
-    if (store.spellcheckEnabled && tokenLower.length >= 3) {
-      // Direct common typo dictionary match
+    // 1. Spellcheck & Typo Corrections
+    if (store.spellcheckEnabled && tokenLower.length >= 2) {
       const directCorrection = COMMON_TYPO_MAP[tokenLower] || COMMON_TYPO_MAP[queryLower];
       if (directCorrection) {
         const matchedFull = Boolean(COMMON_TYPO_MAP[queryLower]);
@@ -490,45 +582,44 @@ export const InputHistoryService = {
         });
       }
 
-      // Fuzzy Damerau-Levenshtein match against dictionary & typed history
-      const spellPool = [
-        ...fieldEntries.map((e) => e.text),
-        ...globalEntries.map((e) => e.text),
-        ...THAI_ENGINEERING_DICTIONARY,
-      ];
-      const maxAllowedDist = tokenLower.length >= 6 ? 2 : 1;
-      const fuzzyMatches: Array<{ text: string; dist: number }> = [];
+      if (tokenLower.length >= 3) {
+        const spellPool = [
+          ...fieldEntries.map((e) => e.text),
+          ...globalEntries.map((e) => e.text),
+          ...categoryProjectTerms,
+          ...THAI_ENGINEERING_DICTIONARY,
+        ];
+        const maxAllowedDist = tokenLower.length >= 6 ? 2 : 1;
+        const fuzzyMatches: Array<{ text: string; dist: number }> = [];
 
-      // Check if token already matches a known word exactly; if so, skip fuzzy correction
-      const isExactKnown = spellPool.some((w) => w.toLowerCase() === tokenLower);
-      if (!isExactKnown) {
-        const checkedCandidates = new Set<string>();
-        for (const candidate of spellPool) {
-          // Compare both full candidate and first word of candidate
-          const cLower = candidate.toLowerCase();
-          if (checkedCandidates.has(cLower)) continue;
-          checkedCandidates.add(cLower);
+        const isExactKnown = spellPool.some((w) => w.toLowerCase() === tokenLower);
+        if (!isExactKnown) {
+          const checkedCandidates = new Set<string>();
+          for (const candidate of spellPool) {
+            const cLower = candidate.toLowerCase();
+            if (checkedCandidates.has(cLower)) continue;
+            checkedCandidates.add(cLower);
 
-          if (cLower.includes(tokenLower) || tokenLower.includes(cLower)) continue;
-          const dist = damerauLevenshtein(tokenLower, cLower, maxAllowedDist);
-          if (dist >= 1 && dist <= maxAllowedDist) {
-            fuzzyMatches.push({ text: candidate, dist });
+            if (cLower.includes(tokenLower) || tokenLower.includes(cLower)) continue;
+            const dist = damerauLevenshtein(tokenLower, cLower, maxAllowedDist);
+            if (dist >= 1 && dist <= maxAllowedDist) {
+              fuzzyMatches.push({ text: candidate, dist });
+            }
           }
-        }
-        fuzzyMatches.sort((a, b) => a.dist - b.dist || a.text.length - b.text.length);
-        for (const match of fuzzyMatches.slice(0, 2)) {
-          pushUnique({
-            text: match.text,
-            source: 'spell',
-            replaceMode: isTextarea ? 'token' : 'full',
-            originalToken: token,
-          });
+          fuzzyMatches.sort((a, b) => a.dist - b.dist || a.text.length - b.text.length);
+          for (const match of fuzzyMatches.slice(0, 2)) {
+            pushUnique({
+              text: match.text,
+              source: 'spell',
+              replaceMode: isTextarea ? 'token' : 'full',
+              originalToken: token,
+            });
+          }
         }
       }
     }
 
-    // Helper for prefix-first, then substring matching
-    const searchTermLower = isTextarea && tokenLower.length >= 2 ? tokenLower : queryLower;
+    const searchTermLower = isTextarea && tokenLower.length >= 1 ? tokenLower : queryLower;
 
     // 2. Field-specific previously typed history
     const fieldMatches = fieldEntries
@@ -570,44 +661,48 @@ export const InputHistoryService = {
       });
     }
 
-    // 4. Existing project data values
-    if (searchTermLower.length >= 2) {
-      const projMatches = projectTerms
-        .filter((t) => t.toLowerCase().includes(searchTermLower))
-        .sort((a, b) => {
-          const aPref = a.toLowerCase().startsWith(searchTermLower) ? 1 : 0;
-          const bPref = b.toLowerCase().startsWith(searchTermLower) ? 1 : 0;
-          return bPref - aPref || a.length - b.length;
-        });
-
-      for (const term of projMatches.slice(0, 3)) {
-        pushUnique({
-          text: term,
-          source: 'project_data',
-          replaceMode: isTextarea ? 'token' : 'full',
-          originalToken: token,
-        });
-      }
-    }
-
-    // 5. Built-in Thai & Engineering vocabulary dictionary
-    if (searchTermLower.length >= 2) {
-      const dictMatches = THAI_ENGINEERING_DICTIONARY.filter((t) =>
-        t.toLowerCase().includes(searchTermLower)
-      ).sort((a, b) => {
+    // 4. Existing project data values (prioritize same category first, then all project data)
+    const prioritizedProjectPool = [
+      ...categoryProjectTerms,
+      ...projectData.all.filter((t) => !categoryProjectTerms.includes(t)),
+    ];
+    const projMatches = prioritizedProjectPool
+      .filter((t) => t.toLowerCase().includes(searchTermLower))
+      .sort((a, b) => {
         const aPref = a.toLowerCase().startsWith(searchTermLower) ? 1 : 0;
         const bPref = b.toLowerCase().startsWith(searchTermLower) ? 1 : 0;
         return bPref - aPref || a.length - b.length;
       });
 
-      for (const term of dictMatches.slice(0, 3)) {
-        pushUnique({
-          text: term,
-          source: 'dictionary',
-          replaceMode: isTextarea ? 'token' : 'full',
-          originalToken: token,
-        });
-      }
+    for (const term of projMatches.slice(0, 3)) {
+      pushUnique({
+        text: term,
+        source: 'project_data',
+        replaceMode: isTextarea ? 'token' : 'full',
+        originalToken: token,
+      });
+    }
+
+    // 5. Built-in Thai & Engineering vocabulary dictionary
+    const prioritizedDictPool = [
+      ...categoryDictTerms,
+      ...THAI_ENGINEERING_DICTIONARY.filter((t) => !categoryDictTerms.includes(t)),
+    ];
+    const dictMatches = prioritizedDictPool
+      .filter((t) => t.toLowerCase().includes(searchTermLower))
+      .sort((a, b) => {
+        const aPref = a.toLowerCase().startsWith(searchTermLower) ? 1 : 0;
+        const bPref = b.toLowerCase().startsWith(searchTermLower) ? 1 : 0;
+        return bPref - aPref || a.length - b.length;
+      });
+
+    for (const term of dictMatches.slice(0, 3)) {
+      pushUnique({
+        text: term,
+        source: 'dictionary',
+        replaceMode: isTextarea ? 'token' : 'full',
+        originalToken: token,
+      });
     }
 
     return results.slice(0, 7);
