@@ -1307,10 +1307,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           <div className="mb-6 page-break-before">
             <div className="border-b border-slate-300 pb-1.5 mb-3">
               <h2 className="text-sm font-bold text-slate-900 uppercase">
-                {sectionCounter++}. เอกสารภาพถ่ายอุปกรณ์: 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
+                {sectionCounter++}. ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
               </h2>
               <p className="text-[10px] text-slate-600 mt-0.5">
-                แยกแสดงภาพถ่ายอุปกรณ์ก่อนและหลังการติดตั้ง โดยอ้างอิงตามลำดับ, หมายเลขซีเรียลนัมเบอร์ (S/N) และหมายเลขครุภัณฑ์
+                แยกแสดง 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง โดยอ้างอิงตามลำดับ, หมายเลขซีเรียลนัมเบอร์ (S/N) และหมายเลขครุภัณฑ์
               </p>
             </div>
             <div className="space-y-3">
@@ -1324,7 +1324,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     key={eq.id}
                     className="border border-slate-300 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
                   >
-                    {/* Reference Header: # / Serial Number / Asset Number */}
+                    {/* Reference Header: # / Serial Number / Optional Asset Number */}
                     <div className="bg-slate-100 border-b border-slate-300 px-3 py-1.5">
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10.5px]">
                         <span className="font-mono font-bold text-slate-900 tabular-nums">
@@ -1337,15 +1337,19 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             {eq.serialNumber || '-'}
                           </span>
                         </span>
-                        <span className="text-slate-300" aria-hidden="true">|</span>
-                        <span>
-                          <span className="font-semibold text-indigo-700 print:text-slate-700">
-                            8. หมายเลขครุภัณฑ์:{' '}
-                          </span>
-                          <span className="font-mono font-bold text-indigo-950 print:text-slate-950">
-                            {eq.assetNumber || '-'}
-                          </span>
-                        </span>
+                        {eq.assetNumber?.trim() && (
+                          <>
+                            <span className="text-slate-300" aria-hidden="true">|</span>
+                            <span>
+                              <span className="font-semibold text-indigo-700 print:text-slate-700">
+                                8. หมายเลขครุภัณฑ์:{' '}
+                              </span>
+                              <span className="font-mono font-bold text-indigo-950 print:text-slate-950">
+                                {eq.assetNumber.trim()}
+                              </span>
+                            </span>
+                          </>
+                        )}
                       </div>
                       <div className="text-[9.5px] text-slate-600 mt-0.5">
                         <span className="font-semibold text-slate-800">{eq.deviceType || '-'}</span>

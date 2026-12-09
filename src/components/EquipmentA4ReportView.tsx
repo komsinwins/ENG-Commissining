@@ -635,15 +635,19 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                                     {item.serialNumber || '-'}
                                   </span>
                                 </span>
-                                <span className="text-slate-300" aria-hidden="true">|</span>
-                                <span>
-                                  <span className="font-semibold text-indigo-700 print:text-slate-700">
-                                    8. หมายเลขครุภัณฑ์:{' '}
-                                  </span>
-                                  <span className="font-mono font-bold text-indigo-950 print:text-slate-950 break-all">
-                                    {item.assetNumber || '-'}
-                                  </span>
-                                </span>
+                                {item.assetNumber?.trim() && (
+                                  <>
+                                    <span className="text-slate-300" aria-hidden="true">|</span>
+                                    <span>
+                                      <span className="font-semibold text-indigo-700 print:text-slate-700">
+                                        8. หมายเลขครุภัณฑ์:{' '}
+                                      </span>
+                                      <span className="font-mono font-bold text-indigo-950 print:text-slate-950 break-all">
+                                        {item.assetNumber.trim()}
+                                      </span>
+                                    </span>
+                                  </>
+                                )}
                               </div>
                             </div>
                             <div className="text-[9px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-2">
