@@ -429,7 +429,7 @@ export const ProjectDocumentVault: React.FC<ProjectDocumentVaultProps> = ({
   const handleGenerateProjectDoc = (type: DocumentFileType) => {
     const dateStr = new Date().toISOString().split('T')[0];
     const code = `DOC-${new Date().getFullYear()}-${String(documentList.length + 1).padStart(3, '0')}`;
-    const pCode = project?.projectCode || 'PRJ';
+    const pCode = project?.projectCode || 'WSS';
 
     const templates: Record<
       DocumentFileType,

@@ -1163,49 +1163,63 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             </div>
                           )}
 
-                          {/* Port Mapping Table */}
+                          {/* Port Mapping Table (7-Column Configuration) */}
                           {sw.ports && sw.ports.length > 0 && (
                             <div className="overflow-x-auto">
                               <div className="text-[10px] font-bold text-slate-800 mb-1 flex items-center justify-between">
-                                <span>รายละเอียดสายสัญญาณและพอร์ตเชื่อมต่อ (Port Mapping Table)</span>
+                                <span>รายละเอียดช่องสัญญาณแต่ละช่อง (Port Mapping Table — {sw.totalPorts || sw.ports.length} ช่องสัญญาณ)</span>
                                 <span className="text-[9px] text-slate-500 font-mono">
-                                  ต่อพ่วงแล้ว {sw.ports.filter(p => p.connectedDevice).length} / {sw.ports.length} พอร์ต
+                                  ON {sw.ports.filter(p => p.portStatus === 'ON').length} | ต่ออุปกรณ์ {sw.ports.filter(p => (p.connectedDevice || '').trim()).length} / {sw.ports.length} ช่อง
                                 </span>
                               </div>
                               <table className="w-full text-left text-[10px] border border-slate-300 bg-white">
                                 <thead>
                                   <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
-                                    <th className="p-1.5 border-r border-slate-300 w-16 text-center">Port #</th>
-                                    <th className="p-1.5 border-r border-slate-300">อุปกรณ์ที่เชื่อมต่อ (Connected Device)</th>
-                                    <th className="p-1.5 border-r border-slate-300 w-28 text-center">VLAN</th>
-                                    <th className="p-1.5 border-r border-slate-300 w-24 text-center">PoE Status</th>
-                                    <th className="p-1.5 border-r border-slate-300 w-24 text-center">Speed</th>
-                                    <th className="p-1.5">หมายเหตุ (Notes)</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-20 text-center">หมายเลขช่อง</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-24 text-center">ประเภทช่อง</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-20 text-center">ประเภท POE</th>
+                                    <th className="p-1.5 border-r border-slate-300">อุปกรณ์ที่เชื่อมต่อ</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-20 text-center">VID</th>
+                                    <th className="p-1.5 border-r border-slate-300 w-20 text-center">Port VLAN</th>
+                                    <th className="p-1.5 w-16 text-center">สถานะ</th>
                                   </tr>
                                 </thead>
                                 <tbody>
                                   {sw.ports.map((p, idx) => (
                                     <tr key={p.id || idx} className="border-b border-slate-200 hover:bg-slate-50">
-                                      <td className="p-1.5 border-r border-slate-200 text-center font-bold font-mono text-cyan-900 bg-slate-50">
+                                      <td className="p-1.5 border-r border-slate-200 text-center font-bold font-mono text-indigo-900 bg-slate-50">
                                         {p.portNumber}
                                       </td>
+                                      <td className="p-1.5 border-r border-slate-200 text-center font-mono text-slate-800">
+                                        {p.portType || 'RJ45'}
+                                      </td>
+                                      <td className="p-1.5 border-r border-slate-200 text-center">
+                                        {p.poeType === 'POE .AT' || p.poeType === 'POE .AF' ? (
+                                          <span className="font-bold text-amber-700">{p.poeType}</span>
+                                        ) : (
+                                          <span className="text-slate-500">{p.poeType || 'Non POE'}</span>
+                                        )}
+                                      </td>
                                       <td className="p-1.5 border-r border-slate-200 font-medium">
-                                        {p.connectedDevice ? (
+                                        {(p.connectedDevice || '').trim() ? (
                                           <span className="text-slate-900 font-semibold">{p.connectedDevice}</span>
                                         ) : (
                                           <span className="text-slate-400 italic">ว่าง (Unused)</span>
                                         )}
                                       </td>
-                                      <td className="p-1.5 border-r border-slate-200 text-center font-mono text-slate-700">{p.vlanId || '-'}</td>
-                                      <td className="p-1.5 border-r border-slate-200 text-center">
-                                        {p.poeStatus && p.poeStatus !== 'Non-PoE' && p.poeStatus !== 'Off' ? (
-                                          <span className="font-bold text-amber-700">{p.poeStatus}</span>
-                                        ) : (
-                                          <span className="text-slate-500">{p.poeStatus || '-'}</span>
-                                        )}
+                                      <td className="p-1.5 border-r border-slate-200 text-center font-mono text-indigo-800">
+                                        {p.vid || '-'}
                                       </td>
-                                      <td className="p-1.5 border-r border-slate-200 text-center font-mono text-slate-700">{p.speedStatus || '-'}</td>
-                                      <td className="p-1.5 text-slate-600">{p.notes || '-'}</td>
+                                      <td className="p-1.5 border-r border-slate-200 text-center font-bold">
+                                        <span className={p.vlanMode === 'TRUNK' ? 'text-violet-700' : 'text-sky-700'}>
+                                          {p.vlanMode || 'ACCESS'}
+                                        </span>
+                                      </td>
+                                      <td className="p-1.5 text-center font-bold">
+                                        <span className={p.portStatus === 'ON' ? 'text-emerald-700' : 'text-slate-400'}>
+                                          {p.portStatus || 'OFF'}
+                                        </span>
+                                      </td>
                                     </tr>
                                   ))}
                                 </tbody>

@@ -191,6 +191,36 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
+    function isValidPersonnelCatalog(data, userId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'projectManagers',
+          'inspectors',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'projectManagers',
+          'inspectors',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == userId &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.projectManagers is list && data.projectManagers.size() <= 100 &&
+        (data.projectManagers.size() == 0 || (data.projectManagers[0] is string && data.projectManagers[0].size() <= 200)) &&
+        data.inspectors is list && data.inspectors.size() <= 100 &&
+        (data.inspectors.size() == 0 || (data.inspectors[0] is string && data.inspectors[0].size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     function isValidProjectDocumentItem(data, projectId, documentId) {
       return data.keys().hasAll([
           'id',
@@ -442,6 +472,41 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'deviceTypes',
             'brands',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // 8. Collection Rules: /personnelCatalogs/{userId}
+    match /personnelCatalogs/{userId} {
+      allow get: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        existing().ownerId == request.auth.uid;
+
+      allow create: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidPersonnelCatalog(incoming(), userId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isEmailVerified() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidPersonnelCatalog(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt && (
+          // Action 1: Update Project Managers and/or Inspectors Catalog
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectManagers',
+            'inspectors',
             'updatedAt'
           ])
         );

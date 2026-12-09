@@ -175,7 +175,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
 
               <div className="text-right text-xs">
                 <div className="font-mono font-bold text-slate-900">
-                  {project?.projectCode || 'PRJ-OFFICIAL-2026'}
+                  {project?.projectCode || 'WSS-2026-001'}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">วันที่ออกรายงาน: {todayStr}</div>
                 <div className="inline-block mt-1 px-2 py-0.5 bg-slate-100 text-slate-800 rounded font-bold border border-slate-300 text-[10px]">

@@ -1,4 +1,12 @@
-export type SystemType = 'CCTV' | 'Access Control' | 'Fire Alarm' | 'Network' | 'Management' | 'Other';
+export type SystemType =
+  | 'CCTV'
+  | 'Access Control'
+  | 'Fire Alarm'
+  | 'Network'
+  | 'Public Address'
+  | 'Conference'
+  | 'Management'
+  | 'Other';
 
 export type CommissionStatus = 'Pending' | 'In Progress' | 'Passed' | 'Failed';
 
@@ -8,6 +16,7 @@ export const AVAILABLE_INSTALLED_SYSTEMS = [
   'Fire Alarm',
   'Network Infrastructure',
   'Public Address / Sound',
+  'Conference System',
   'BMS / Automation',
 ] as const;
 
@@ -84,6 +93,26 @@ export const DEFAULT_EQUIPMENT_BRANDS: string[] = [
 export interface EquipmentCatalogOptions {
   deviceTypes: string[];
   brands: string[];
+}
+
+// Default selectable options for Project Manager & Inspector (editable: add/delete)
+export const DEFAULT_PROJECT_MANAGERS: string[] = [
+  'คุณกิตติพงษ์ รุ่งเรือง (Project Manager)',
+  'คุณปิยะนุช วัฒนากูล (Project Manager)',
+  'คุณธนพล ศรีสวัสดิ์ (Project Manager)',
+  'คุณนภาลัย ใจดี (Project Manager)',
+];
+
+export const DEFAULT_INSPECTORS: string[] = [
+  'วิศวกรสมชาย สายฟ้า (Senior System Engineer)',
+  'วิศวกรชัยวัฒน์ มั่นคง (Lead Commissioning)',
+  'วิศวกรณัฐวุฒิ เจริญผล (System Commissioning)',
+  'วิศวกรปรมินทร์ พงษ์สุวรรณ (Network & CCTV Engineer)',
+];
+
+export interface ProjectPersonnelCatalog {
+  projectManagers: string[];
+  inspectors: string[];
 }
 
 // 1. Equipment Table (ตารางรายการอุปกรณ์สินค้าในโครงการ)
@@ -287,14 +316,31 @@ export interface AccessControlHandoverItem {
   notes?: string;
 }
 
+export type SwitchPortType = 'RJ45' | 'SFP' | 'SFP+' | 'SFP COMBO';
+export type SwitchPoeType = 'POE .AF' | 'POE .AT' | 'Non POE';
+export type SwitchPortVlanMode = 'ACCESS' | 'TRUNK';
+export type SwitchPortStatus = 'ON' | 'OFF';
+
+export const SWITCH_PORT_TYPES: SwitchPortType[] = ['RJ45', 'SFP', 'SFP+', 'SFP COMBO'];
+export const SWITCH_POE_TYPES: SwitchPoeType[] = ['POE .AF', 'POE .AT', 'Non POE'];
+export const SWITCH_VLAN_MODES: SwitchPortVlanMode[] = ['ACCESS', 'TRUNK'];
+export const SWITCH_PORT_STATUSES: SwitchPortStatus[] = ['ON', 'OFF'];
+export const SWITCH_PORT_COUNT_PRESETS: number[] = [5, 8, 10, 12, 16, 24, 26, 28, 48, 52];
+
 export interface NetworkSwitchPort {
   id?: string;
-  portNumber: string;         // หมายเลข Port (e.g. "Port 1", "Port 24", "SFP+ 1")
-  connectedDevice: string;    // รายละเอียดอุปกรณ์ที่เชื่อมต่อ (e.g. CCTV-FL1-01, AP-Office-01, Uplink Core)
-  vlanId?: string;            // VLAN ID / Name (e.g. "VLAN 10 (CCTV)", "VLAN 20 (Wi-Fi)")
-  poeStatus?: string;         // สถานะ PoE (e.g. "PoE+ 15.4W", "PoE++ 30W", "Non-PoE", "Off")
-  speedStatus?: string;       // Speed / Link Status (e.g. "1Gbps Full", "10Gbps SFP+", "Down")
-  notes?: string;             // หมายเหตุ
+  portNumber: string;              // 1. หมายเลขช่องสัญญาณ (e.g. "Port 1", "Port 24", "SFP 1")
+  portType?: SwitchPortType;       // 2. ประเภทช่องสัญญาณ: RJ45 | SFP | SFP+ | SFP COMBO
+  poeType?: SwitchPoeType;         // 3. ประเภท POE: POE .AF | POE .AT | Non POE
+  connectedDevice: string;         // 4. รายการอุปกรณ์ที่เชื่อมต่อ
+  vid?: string;                    // 5. หมายเลข VID (e.g. "10", "20", "1,10,20,30")
+  vlanMode?: SwitchPortVlanMode;   // 6. สถานะ Port VLAN: ACCESS | TRUNK
+  portStatus?: SwitchPortStatus;   // 7. สถานะช่องสัญญาณ: ON | OFF
+  // Legacy optional fields kept for backwards compatibility
+  vlanId?: string;
+  poeStatus?: string;
+  speedStatus?: string;
+  notes?: string;
 }
 
 // 8. Network Switch Config & Handover Table (ตารางการตั้งค่าและส่งมอบงาน Network Switch)
@@ -313,6 +359,45 @@ export interface NetworkSwitchItem {
   installationImage?: string; // ภาพถ่ายจุดติดตั้ง/ตำแหน่ง Switch ในตู้ Rack (16:9)
   rackImage?: string;         // ภาพถ่ายการเดินสาย Patch Panel & สภาพตู้ Rack (16:9)
   handoverStatus: CommissionStatus; // สถานะการส่งมอบงาน
+  inspectedBy?: string;       // ผู้ตรวจรับ / วิศวกร
+  inspectionDate?: string;    // วันที่ตรวจรับ
+  notes?: string;
+}
+
+// 7.1 Fire Alarm Handover Documentation Table (เอกสารส่งมอบงานระบบแจ้งเหตุเพลิงไหม้)
+export interface FireAlarmHandoverItem {
+  id: string;
+  projectId: string;
+  deviceCode: string;         // รหัสอุปกรณ์ / Zone-Addr (เช่น FA-Z01-012)
+  panelName: string;          // ชื่อตู้ควบคุม FACP
+  zone: string;               // Zone (เช่น Zone 01)
+  loopAddress: string;        // Loop / Address
+  deviceType: string;         // ประเภทอุปกรณ์ (Smoke Detector, Pull Station ฯลฯ)
+  location: string;           // ตำแหน่งติดตั้ง
+  testResult?: string;        // ผลการทดสอบ (Smoke Activated, Interlock Triggered ฯลฯ)
+  installationImage?: string; // ภาพถ่ายจุดติดตั้งอุปกรณ์ (16:9)
+  testProofImage?: string;    // ภาพถ่ายผลทดสอบ / หน้าจอตู้ FACP (16:9)
+  details?: string;           // รายละเอียดผลการตรวจรับ / Interlock
+  handoverStatus: CommissionStatus;
+  inspectedBy?: string;       // ผู้ตรวจรับ / วิศวกร
+  inspectionDate?: string;    // วันที่ตรวจรับ
+  notes?: string;
+}
+
+// 8.1 Network & Switch Handover Documentation Table (เอกสารส่งมอบงานระบบโครงข่าย & Switch)
+export interface NetworkHandoverItem {
+  id: string;
+  projectId: string;
+  nodeCode: string;           // รหัสจุด / ชื่อ Switch (เช่น SW-FL01-CORE)
+  deviceName: string;         // ชื่ออุปกรณ์ / ตู้ Rack
+  brandModel?: string;        // ยี่ห้อ / รุ่น
+  ipAddress?: string;         // IP Address บริหารจัดการ
+  vlanSummary?: string;       // สรุป VLAN / Uplink
+  location: string;           // ตำแหน่งติดตั้ง / ตู้ Rack
+  installationImage?: string; // ภาพถ่ายการติดตั้งอุปกรณ์ในตู้ Rack (16:9)
+  cablingImage?: string;      // ภาพถ่ายการเดินสาย Patch Panel & สายสัญญาณ (16:9)
+  details?: string;           // รายละเอียดผลการทดสอบ Link / PoE / Throughput
+  handoverStatus: CommissionStatus;
   inspectedBy?: string;       // ผู้ตรวจรับ / วิศวกร
   inspectionDate?: string;    // วันที่ตรวจรับ
   notes?: string;
@@ -347,6 +432,146 @@ export interface ProjectDocument {
   notes?: string;             // หมายเหตุ / รายละเอียดเอกสาร
 }
 
+// 10. Public Address (PA) Config Table (ตารางการตั้งค่าระบบเสียงตามสาย / ประกาศฉุกเฉิน)
+export interface PublicAddressConfig {
+  id: string;
+  projectId: string;
+  zoneCode: string;            // รหัสโซน / อุปกรณ์ (เช่น PA-Z01, PA-AMP-01)
+  zoneName: string;            // ชื่อโซนพื้นที่ประกาศ (เช่น ชั้น 1 ล็อบบี้หลัก)
+  deviceType: string;          // ประเภทอุปกรณ์ (Main Controller, Amplifier, Ceiling Speaker, Paging Mic ฯลฯ)
+  brandModel: string;          // ยี่ห้อ / รุ่น (เช่น TOA VX-3000, Bosch Praesensa)
+  amplifierChannel: string;    // ตู้แอมป์ / ช่องสัญญาณ (เช่น AMP-01 / CH-1)
+  lineVoltage: string;         // ระบบสายสัญญาณ (100V Line, 70V Line, 8 Ohm, IP/Dante)
+  speakerCount: number;        // จำนวนลำโพงในโซน
+  wattageTap: string;          // กำลังขับ / Tap รวม (เช่น 6W x 10 ตัว = 60W)
+  impedanceLoad: string;       // ค่าความต้านทานสาย / Line Check (เช่น 166 Ω Normal)
+  splLevel: string;            // ระดับความดังเสียง dB(A) (เช่น 78 dB(A))
+  fireAlarmInterlock: string;  // การเชื่อมต่อ Fire Alarm Emergency (Tested OK / Connected / Not Required)
+  location: string;            // ตำแหน่งติดตั้ง
+  ipAddress?: string;          // IP Address (ถ้าเป็นระบบ IP PA / Matrix)
+  commissionStatus: CommissionStatus;
+  testedBy?: string;           // ผู้ทดสอบ
+  testedDate?: string;         // วันที่ทดสอบ
+  notes?: string;
+}
+
+// 10.1 Public Address (PA) Handover Documentation Table (เอกสารส่งมอบงานระบบเสียงตามสาย)
+export interface PublicAddressHandoverItem {
+  id: string;
+  projectId: string;
+  zoneCode: string;            // รหัสโซน / อุปกรณ์
+  zoneName: string;            // ชื่อโซนพื้นที่ประกาศ
+  deviceType: string;          // ประเภทอุปกรณ์
+  brandModel?: string;         // ยี่ห้อ / รุ่น
+  speakerCount?: number;       // จำนวนลำโพง
+  splLevel?: string;           // ระดับความดังเสียง dB(A)
+  fireAlarmInterlock?: string; // ผลทดสอบเชื่อมต่อ Fire Alarm
+  location: string;            // ตำแหน่งติดตั้ง
+  installationImage?: string;  // ภาพถ่ายการติดตั้งอุปกรณ์/ตู้ Rack PA (16:9)
+  testProofImage?: string;     // ภาพถ่ายผลวัดระดับเสียง dB / หน้าจอควบคุม (16:9)
+  details?: string;            // รายละเอียดผลการตรวจรับระบบเสียง
+  handoverStatus: CommissionStatus;
+  inspectedBy?: string;        // ผู้ตรวจรับ / วิศวกร
+  inspectionDate?: string;     // วันที่ตรวจรับ
+  notes?: string;
+}
+
+// 11. Conference System Config Table (ตารางการตั้งค่าระบบชุดประชุม)
+export interface ConferenceConfig {
+  id: string;
+  projectId: string;
+  unitCode: string;            // รหัสชุดอุปกรณ์ (เช่น CONF-CCU-01, CONF-CH-01, CONF-DL-01)
+  roomName: string;            // ชื่อห้องประชุม (เช่น ห้องประชุมใหญ่ชั้น 5)
+  deviceType: string;          // ประเภทอุปกรณ์ (CCU, Chairman Unit, Delegate Unit, DSP Mixer, Auto-Tracking Camera ฯลฯ)
+  brandModel: string;          // ยี่ห้อ / รุ่น (เช่น Bosch DICENTIS, Shure MXCW, TOA TS-D1000)
+  seatNumber: string;          // ตำแหน่งที่นั่ง / จุดติดตั้ง (เช่น โต๊ะประธาน, ที่นั่ง 01, ตู้ Rack AV)
+  connectionType: string;      // การเชื่อมต่อ (Wired Cat6, Wireless 5GHz, Dante/IP, XLR/Analog)
+  ipOrChannel: string;         // IP Address / ช่องสัญญาณ RF / ID อุปกรณ์
+  micMode: string;             // โหมดไมค์ (Open, Override, FIFO, Voice Activated, N/A)
+  audioTestResult: string;     // ผลทดสอบเสียง / Feedback / AEC
+  cameraTracking: string;      // การเชื่อมโยงกล้อง Auto-Tracking (Synced Preset / Not Required / Pending)
+  commissionStatus: CommissionStatus;
+  testedBy?: string;           // ผู้ทดสอบ
+  testedDate?: string;         // วันที่ทดสอบ
+  notes?: string;
+}
+
+// 11.1 Conference System Handover Documentation Table (เอกสารส่งมอบงานระบบชุดประชุม)
+export interface ConferenceHandoverItem {
+  id: string;
+  projectId: string;
+  unitCode: string;            // รหัสชุดอุปกรณ์
+  roomName: string;            // ชื่อห้องประชุม
+  deviceType: string;          // ประเภทอุปกรณ์
+  brandModel?: string;         // ยี่ห้อ / รุ่น
+  seatNumber?: string;         // ตำแหน่งที่นั่ง / จุดติดตั้ง
+  connectionType?: string;     // การเชื่อมต่อ
+  audioTestResult?: string;    // ผลทดสอบเสียง / Feedback
+  installationImage?: string;  // ภาพถ่ายชุดประชุมและห้องประชุมหลังติดตั้ง (16:9)
+  testProofImage?: string;     // ภาพถ่ายหน้าจอควบคุม / ตู้ Rack AV / ทดสอบเสียง (16:9)
+  details?: string;            // รายละเอียดการตรวจรับระบบชุดประชุม
+  handoverStatus: CommissionStatus;
+  inspectedBy?: string;        // ผู้ตรวจรับ / วิศวกร
+  inspectionDate?: string;     // วันที่ตรวจรับ
+  notes?: string;
+}
+
+// 12. Wireless Access Point (AP) Config Table (ตารางการตั้งค่าอุปกรณ์ Access Point / Wi-Fi)
+export interface AccessPointSsidEntry {
+  id: string;
+  ssidName: string;            // ชื่อ Wi-Fi SSID (เช่น CORP-WIFI)
+  password: string;            // รหัสผ่าน Wi-Fi (Password / Passphrase)
+  vlanId?: string;             // VLAN ประจำ SSID (เช่น VLAN 30)
+}
+
+export interface AccessPointConfig {
+  id: string;
+  projectId: string;
+  apCode?: string;             // (Legacy optional) ยกเลิกการใช้รหัส AP ใช้ชื่ออุปกรณ์ Hostname แทน
+  apName: string;              // ชื่ออุปกรณ์ / Hostname * (เช่น AP-LOBBY-MAIN-01)
+  brandModel: string;          // ยี่ห้อ / รุ่น (เช่น Aruba AP-635, Ruijie RG-RAP2260)
+  serialNumber: string;        // หมายเลขซีเรียลนัมเบอร์ (S/N)
+  macAddress: string;          // MAC Address
+  ipAddress: string;           // IP Address บริหารจัดการ
+  vlanManagement: string;      // VLAN Mgmt / SSID VLAN (เช่น VLAN 10 / 30,35)
+  ssidList: string;            // สรุปชื่อ Wi-Fi SSID (สำหรับค้นหา/รองรับข้อมูลเดิม)
+  ssids?: AccessPointSsidEntry[]; // รายการ Wi-Fi SSID หลายชื่อพร้อม Password
+  frequencyBand: string;       // มาตรฐาน / ย่านความถี่ (Wi-Fi 6, Wi-Fi 6E, Wi-Fi 7)
+  channelPower: string;        // ช่องสัญญาณ & กำลังส่ง (เช่น CH 1 / CH 36 · Auto Tx)
+  connectedSwitchPort: string; // เชื่อมต่อ Switch / Port (เช่น SW-FL01-POE / Port 12)
+  poeType: string;             // แหล่งจ่ายไฟ POE (POE .AT, POE .AF, POE++ .bt, DC Adapter)
+  signalTestResult: string;    // ผลวัดสัญญาณ RSSI / Speedtest (เช่น -52 dBm · 480 Mbps)
+  showSignalInReport?: boolean; // เลือกแสดงหรือไม่แสดงผลวัดสัญญาณในรายงาน (default: true)
+  location: string;            // ตำแหน่งติดตั้ง
+  commissionStatus: CommissionStatus;
+  testedBy?: string;           // ผู้ทดสอบ
+  testedDate?: string;         // วันที่ทดสอบ
+  notes?: string;
+}
+
+// 12.1 Wireless Access Point Handover Table (ตารางส่งมอบงานอุปกรณ์ Access Point)
+export interface AccessPointHandoverItem {
+  id: string;
+  projectId: string;
+  apCode?: string;             // (Legacy optional)
+  apName: string;              // ชื่ออุปกรณ์ / Hostname *
+  brandModel?: string;         // ยี่ห้อ / รุ่น
+  macAddress?: string;         // MAC Address
+  ipAddress?: string;          // IP Address
+  ssidList?: string;           // สรุปชื่อ SSID
+  ssids?: AccessPointSsidEntry[]; // รายการ Wi-Fi SSID พร้อม Password
+  signalTestResult?: string;   // ผลวัดสัญญาณ / Speedtest
+  showSignalInReport?: boolean; // เลือกแสดงหรือไม่แสดงผลวัดสัญญาณในรายงาน (default: true)
+  location: string;            // ตำแหน่งติดตั้ง
+  installationImage?: string;  // ภาพถ่ายจุดติดตั้ง AP (16:9)
+  testProofImage?: string;     // ภาพถ่ายผลทดสอบ Speedtest / Heatmap / Controller (16:9)
+  details?: string;            // รายละเอียดการตรวจรับระบบ Wi-Fi / Roaming
+  handoverStatus: CommissionStatus;
+  inspectedBy?: string;        // ผู้ตรวจรับ / วิศวกร
+  inspectionDate?: string;     // วันที่ตรวจรับ
+  notes?: string;
+}
+
 export type TabType = 
   | 'dashboard'
   | 'equipment'
@@ -358,7 +583,15 @@ export type TabType =
   | 'access_control'
   | 'access_control_handover'
   | 'fire_alarm'
+  | 'fire_alarm_handover'
   | 'network_switch'
+  | 'network_handover'
+  | 'access_point'
+  | 'access_point_handover'
+  | 'public_address'
+  | 'public_address_handover'
+  | 'conference'
+  | 'conference_handover'
   | 'documents'
   | 'report';
 

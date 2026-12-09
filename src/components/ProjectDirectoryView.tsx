@@ -14,8 +14,9 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { Project, AVAILABLE_INSTALLED_SYSTEMS } from '../types';
+import { Project, AVAILABLE_INSTALLED_SYSTEMS, ProjectPersonnelCatalog } from '../types';
 import { StorageService } from '../services/storageService';
+import { PersonnelSelectField } from './PersonnelSelectField';
 
 type ProjectViewMode = 'grid' | 'table' | 'list' | 'board';
 
@@ -96,6 +97,17 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
   const [projectManager, setProjectManager] = useState('');
   const [inspectorName, setInspectorName] = useState('');
   const [formError, setFormError] = useState('');
+  const [personnelCatalog, setPersonnelCatalog] = useState<ProjectPersonnelCatalog>(() =>
+    StorageService.getPersonnelCatalog()
+  );
+
+  useEffect(() => {
+    const refreshCatalog = () => setPersonnelCatalog(StorageService.getPersonnelCatalog());
+    window.addEventListener('commissioning:personnel-catalog-updated', refreshCatalog);
+    return () => {
+      window.removeEventListener('commissioning:personnel-catalog-updated', refreshCatalog);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -146,11 +158,11 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
       return;
     }
     if (!projectManager.trim()) {
-      setFormError('กรุณาระบุชื่อโปรเจ็คเมเนเจอร์');
+      setFormError('กรุณาเลือกหรือเพิ่มชื่อโปรเจ็คเมเนเจอร์');
       return;
     }
     if (!inspectorName.trim()) {
-      setFormError('กรุณาระบุชื่อผู้ตรวจสอบและตั้งค่าระบบ');
+      setFormError('กรุณาเลือกหรือเพิ่มชื่อผู้ตรวจสอบและตั้งค่าระบบ');
       return;
     }
 
@@ -160,7 +172,7 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
       projectManager: projectManager.trim(),
       inspectorName: inspectorName.trim(),
       engineerName: inspectorName.trim(),
-      projectCode: `PRJ-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+      projectCode: StorageService.generateNextProjectCode(),
       commissioningDate: new Date().toISOString().split('T')[0],
       status: 'In Progress',
     });
@@ -827,10 +839,10 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
                 {/* 1. ชื่อโครงการ */}
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  <label className="block text-xs font-medium text-slate-700 mb-2">
                     1. ชื่อโครงการ <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -846,41 +858,49 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                   />
                 </div>
 
-                {/* 3. ชื่อโปรเจ็คเมเนเจอร์ */}
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    3. ชื่อโปรเจ็คเมเนเจอร์ <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={projectManager}
-                    onChange={(e) => {
-                      setProjectManager(e.target.value);
-                      if (formError) setFormError('');
-                    }}
-                    placeholder="เช่น คุณกิตติพงษ์ รุ่งเรือง"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-hidden transition-all"
-                  />
-                </div>
+                {/* 3. ชื่อโปรเจ็คเมเนเจอร์ (เลือก / เพิ่ม / ลบได้) */}
+                <PersonnelSelectField
+                  label="3. ชื่อโปรเจ็คเมเนเจอร์"
+                  required
+                  value={projectManager}
+                  onChange={(val) => {
+                    setProjectManager(val);
+                    if (formError) setFormError('');
+                  }}
+                  options={personnelCatalog.projectManagers}
+                  onAddOption={(name) =>
+                    setPersonnelCatalog(StorageService.addProjectManagerOption(name))
+                  }
+                  onRemoveOption={(name) =>
+                    setPersonnelCatalog(StorageService.removeProjectManagerOption(name))
+                  }
+                  selectPlaceholder="-- เลือกชื่อโปรเจ็คเมเนเจอร์ --"
+                  addPlaceholder="พิมพ์ชื่อโปรเจ็คเมเนเจอร์ใหม่..."
+                  emptyText="ยังไม่มีรายชื่อโปรเจ็คเมเนเจอร์"
+                  accent="blue"
+                />
 
-                {/* 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ */}
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                    4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={inspectorName}
-                    onChange={(e) => {
-                      setInspectorName(e.target.value);
-                      if (formError) setFormError('');
-                    }}
-                    placeholder="เช่น วิศวกรสมชาย สายฟ้า"
-                    className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-hidden transition-all"
-                  />
-                </div>
+                {/* 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ (เลือก / เพิ่ม / ลบได้) */}
+                <PersonnelSelectField
+                  label="4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ"
+                  required
+                  value={inspectorName}
+                  onChange={(val) => {
+                    setInspectorName(val);
+                    if (formError) setFormError('');
+                  }}
+                  options={personnelCatalog.inspectors}
+                  onAddOption={(name) =>
+                    setPersonnelCatalog(StorageService.addInspectorOption(name))
+                  }
+                  onRemoveOption={(name) =>
+                    setPersonnelCatalog(StorageService.removeInspectorOption(name))
+                  }
+                  selectPlaceholder="-- เลือกชื่อผู้ตรวจสอบและตั้งค่าระบบ --"
+                  addPlaceholder="พิมพ์ชื่อผู้ตรวจสอบใหม่..."
+                  emptyText="ยังไม่มีรายชื่อผู้ตรวจสอบและตั้งค่าระบบ"
+                  accent="teal"
+                />
               </div>
 
               {/* 2. ระบบที่ติดตั้ง */}
@@ -933,7 +953,13 @@ export const ProjectDirectoryView: React.FC<ProjectDirectoryViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-4 border-t border-slate-100">
+                <div className="text-xs text-slate-500">
+                  รหัสโครงการอัตโนมัติ:{' '}
+                  <span className="font-mono font-semibold text-indigo-700">
+                    {StorageService.generateNextProjectCode()}
+                  </span>
+                </div>
                 <button
                   type="submit"
                   className="px-5 py-2.5 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm shadow-blue-600/20"

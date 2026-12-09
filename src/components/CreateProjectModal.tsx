@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { FolderPlus, Plus, Check, X } from 'lucide-react';
-import { Project, AVAILABLE_INSTALLED_SYSTEMS } from '../types';
+import { Project, AVAILABLE_INSTALLED_SYSTEMS, ProjectPersonnelCatalog } from '../types';
+import { StorageService } from '../services/storageService';
 import { Modal } from './Modal';
+import { PersonnelSelectField } from './PersonnelSelectField';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -10,8 +12,7 @@ interface CreateProjectModalProps {
   editingProject?: Project | null;
 }
 
-const generateProjectCode = () =>
-  `PRJ-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
+const generateProjectCode = () => StorageService.generateNextProjectCode();
 
 export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   isOpen,
@@ -36,9 +37,21 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   const [status, setStatus] = useState<Project['status']>('In Progress');
   const [notes, setNotes] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [personnelCatalog, setPersonnelCatalog] = useState<ProjectPersonnelCatalog>(() =>
+    StorageService.getPersonnelCatalog()
+  );
+
+  useEffect(() => {
+    const refreshCatalog = () => setPersonnelCatalog(StorageService.getPersonnelCatalog());
+    window.addEventListener('commissioning:personnel-catalog-updated', refreshCatalog);
+    return () => {
+      window.removeEventListener('commissioning:personnel-catalog-updated', refreshCatalog);
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
+    setPersonnelCatalog(StorageService.getPersonnelCatalog());
     if (editingProject) {
       setProjectName(editingProject.projectName || '');
       setInstalledSystems(
@@ -99,11 +112,11 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       return;
     }
     if (!projectManager.trim()) {
-      setErrorMessage('กรุณาระบุชื่อโปรเจ็คเมเนเจอร์');
+      setErrorMessage('กรุณาเลือกหรือเพิ่มชื่อโปรเจ็คเมเนเจอร์');
       return;
     }
     if (!inspectorName.trim()) {
-      setErrorMessage('กรุณาระบุชื่อผู้ตรวจสอบและตั้งค่าระบบ');
+      setErrorMessage('กรุณาเลือกหรือเพิ่มชื่อผู้ตรวจสอบและตั้งค่าระบบ');
       return;
     }
 
@@ -238,40 +251,48 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
         </div>
 
         {/* 3. ชื่อโปรเจ็คเมเนเจอร์ & 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              3. ชื่อโปรเจ็คเมเนเจอร์ <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={projectManager}
-              onChange={(e) => {
-                setProjectManager(e.target.value);
-                if (errorMessage) setErrorMessage('');
-              }}
-              placeholder="เช่น คุณกิตติพงษ์ รุ่งเรือง"
-              className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:outline-hidden transition-all"
-            />
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+          <PersonnelSelectField
+            label="3. ชื่อโปรเจ็คเมเนเจอร์"
+            required
+            value={projectManager}
+            onChange={(val) => {
+              setProjectManager(val);
+              if (errorMessage) setErrorMessage('');
+            }}
+            options={personnelCatalog.projectManagers}
+            onAddOption={(name) =>
+              setPersonnelCatalog(StorageService.addProjectManagerOption(name))
+            }
+            onRemoveOption={(name) =>
+              setPersonnelCatalog(StorageService.removeProjectManagerOption(name))
+            }
+            selectPlaceholder="-- เลือกชื่อโปรเจ็คเมเนเจอร์ --"
+            addPlaceholder="พิมพ์ชื่อโปรเจ็คเมเนเจอร์ใหม่..."
+            emptyText="ยังไม่มีรายชื่อโปรเจ็คเมเนเจอร์"
+            accent="blue"
+          />
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ <span className="text-rose-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={inspectorName}
-              onChange={(e) => {
-                setInspectorName(e.target.value);
-                if (errorMessage) setErrorMessage('');
-              }}
-              placeholder="เช่น วิศวกรสมชาย สายฟ้า"
-              className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:outline-hidden transition-all"
-            />
-          </div>
+          <PersonnelSelectField
+            label="4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ"
+            required
+            value={inspectorName}
+            onChange={(val) => {
+              setInspectorName(val);
+              if (errorMessage) setErrorMessage('');
+            }}
+            options={personnelCatalog.inspectors}
+            onAddOption={(name) =>
+              setPersonnelCatalog(StorageService.addInspectorOption(name))
+            }
+            onRemoveOption={(name) =>
+              setPersonnelCatalog(StorageService.removeInspectorOption(name))
+            }
+            selectPlaceholder="-- เลือกชื่อผู้ตรวจสอบและตั้งค่าระบบ --"
+            addPlaceholder="พิมพ์ชื่อผู้ตรวจสอบใหม่..."
+            emptyText="ยังไม่มีรายชื่อผู้ตรวจสอบและตั้งค่าระบบ"
+            accent="teal"
+          />
         </div>
 
         {/* Supporting Project Metadata */}
@@ -287,15 +308,16 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setProjectCode(generateProjectCode())}
-                  className="text-[11px] text-slate-500 hover:text-slate-900 underline cursor-pointer"
+                  className="text-[11px] text-indigo-600 hover:text-indigo-800 underline cursor-pointer"
                 >
-                  สุ่มใหม่
+                  รันเลขลำดับถัดไป
                 </button>
               </div>
               <input
                 type="text"
                 value={projectCode}
                 onChange={(e) => setProjectCode(e.target.value)}
+                placeholder="WSS-2026-001"
                 className="w-full px-3 py-2 text-xs font-mono bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-slate-900 focus:outline-hidden"
               />
             </div>

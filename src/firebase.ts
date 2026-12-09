@@ -26,6 +26,7 @@ import {
   Project,
   Equipment,
   EquipmentCatalogOptions,
+  ProjectPersonnelCatalog,
   ProjectDocument,
   SystemType,
   CommissionStatus,
@@ -381,6 +382,72 @@ export async function pullEquipmentCatalogFromFirestore(): Promise<EquipmentCata
     return {
       deviceTypes: Array.isArray(data.deviceTypes) ? data.deviceTypes : [],
       brands: Array.isArray(data.brands) ? data.brands : [],
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+// Firestore CRUD for User Personnel Catalog (Editable Project Managers & Inspectors)
+export async function syncPersonnelCatalogToFirestore(
+  catalog: ProjectPersonnelCatalog
+): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+
+  const userId = sanitizeId(user.uid, 'user');
+  const path = `personnelCatalogs/${userId}`;
+  const docRef = doc(db, 'personnelCatalogs', userId);
+
+  const safeProjectManagers = Array.isArray(catalog.projectManagers)
+    ? catalog.projectManagers
+        .filter((s) => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN))
+        .slice(0, 100)
+    : [];
+  const safeInspectors = Array.isArray(catalog.inspectors)
+    ? catalog.inspectors
+        .filter((s) => typeof s === 'string' && s.trim().length > 0)
+        .map((s) => s.trim().slice(0, FIREBASE_CONSTRAINTS.ENGINEER_MAX_LEN))
+        .slice(0, 100)
+    : [];
+
+  try {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      await updateDoc(docRef, {
+        projectManagers: safeProjectManagers,
+        inspectors: safeInspectors,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(docRef, {
+        id: userId,
+        ownerId: user.uid,
+        projectManagers: safeProjectManagers,
+        inspectors: safeInspectors,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function pullPersonnelCatalogFromFirestore(): Promise<ProjectPersonnelCatalog | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+
+  const userId = sanitizeId(user.uid, 'user');
+  const path = `personnelCatalogs/${userId}`;
+  try {
+    const snap = await getDoc(doc(db, 'personnelCatalogs', userId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      projectManagers: Array.isArray(data.projectManagers) ? data.projectManagers : [],
+      inspectors: Array.isArray(data.inspectors) ? data.inspectors : [],
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);

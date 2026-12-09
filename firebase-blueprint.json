@@ -413,6 +413,53 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PersonnelCatalog": {
+      "title": "PersonnelCatalog",
+      "description": "User-managed editable dropdown options for project managers and system inspectors.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Owner user UID matching document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectManagers": {
+          "type": "array",
+          "description": "Editable list of project manager names (max 100 items)"
+        },
+        "inspectors": {
+          "type": "array",
+          "description": "Editable list of system inspector names (max 100 items)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectManagers",
+        "inspectors",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -439,6 +486,12 @@
         "$ref": "#/entities/EquipmentCatalog"
       },
       "description": "Stores user-managed selectable equipment types and brands."
+    },
+    "/personnelCatalogs/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PersonnelCatalog"
+      },
+      "description": "Stores user-managed selectable project manager and system inspector names."
     }
   }
 }

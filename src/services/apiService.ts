@@ -134,7 +134,7 @@ export const apiService = {
       inspectorName: inspector,
       clientName: projectData.clientName || '',
       installationSite: projectData.installationSite || '',
-      projectCode: projectData.projectCode || `PRJ-${Date.now()}`,
+      projectCode: projectData.projectCode || StorageService.generateNextProjectCode(),
       createdDate: new Date().toISOString().split('T')[0],
       updatedDate: new Date().toISOString().split('T')[0],
       engineerName: inspector,

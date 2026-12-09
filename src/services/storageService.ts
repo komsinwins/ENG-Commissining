@@ -9,12 +9,32 @@ import {
   AccessControlConfig,
   AccessControlHandoverItem,
   FireAlarmConfig,
+  FireAlarmHandoverItem,
   NetworkSwitchItem,
+  NetworkSwitchPort,
+  SwitchPortType,
+  SwitchPoeType,
+  SwitchPortVlanMode,
+  SwitchPortStatus,
+  SWITCH_PORT_TYPES,
+  SWITCH_POE_TYPES,
+  SWITCH_VLAN_MODES,
+  SWITCH_PORT_STATUSES,
+  NetworkHandoverItem,
+  AccessPointConfig,
+  AccessPointHandoverItem,
+  PublicAddressConfig,
+  PublicAddressHandoverItem,
+  ConferenceConfig,
+  ConferenceHandoverItem,
   ProjectDocument,
   SerialNumberItem,
   EquipmentCatalogOptions,
   DEFAULT_EQUIPMENT_TYPES,
   DEFAULT_EQUIPMENT_BRANDS,
+  ProjectPersonnelCatalog,
+  DEFAULT_PROJECT_MANAGERS,
+  DEFAULT_INSPECTORS,
 } from '../types';
 import {
   SAMPLE_PROJECTS,
@@ -27,8 +47,16 @@ import {
   SAMPLE_ACCESS_CONTROL_CONFIGS,
   SAMPLE_ACCESS_CONTROL_HANDOVER,
   SAMPLE_FIRE_ALARM_CONFIGS,
+  SAMPLE_FIRE_ALARM_HANDOVER,
   SAMPLE_SERIAL_NUMBERS,
   SAMPLE_NETWORK_SWITCHES,
+  SAMPLE_NETWORK_HANDOVER,
+  SAMPLE_ACCESS_POINTS,
+  SAMPLE_ACCESS_POINT_HANDOVER,
+  SAMPLE_PUBLIC_ADDRESS_CONFIGS,
+  SAMPLE_PUBLIC_ADDRESS_HANDOVER,
+  SAMPLE_CONFERENCE_CONFIGS,
+  SAMPLE_CONFERENCE_HANDOVER,
   SAMPLE_PROJECT_DOCUMENTS,
 } from '../data/initialData';
 import {
@@ -38,6 +66,7 @@ import {
   syncEquipmentToFirestore,
   deleteEquipmentFromFirestore,
   syncEquipmentCatalogToFirestore,
+  syncPersonnelCatalogToFirestore,
   syncDocumentToFirestore,
   deleteDocumentFromFirestore,
 } from '../firebase';
@@ -54,10 +83,19 @@ const KEYS = {
   ACCESS_CONTROL: 'commissioning_access_control',
   ACCESS_CONTROL_HANDOVER: 'commissioning_access_control_handover',
   FIRE_ALARM: 'commissioning_fire_alarm',
+  FIRE_ALARM_HANDOVER: 'commissioning_fire_alarm_handover',
   NETWORK_SWITCH: 'commissioning_network_switches',
+  NETWORK_HANDOVER: 'commissioning_network_handover',
+  ACCESS_POINT: 'commissioning_access_points',
+  ACCESS_POINT_HANDOVER: 'commissioning_access_point_handover',
+  PUBLIC_ADDRESS: 'commissioning_public_address',
+  PUBLIC_ADDRESS_HANDOVER: 'commissioning_public_address_handover',
+  CONFERENCE: 'commissioning_conference',
+  CONFERENCE_HANDOVER: 'commissioning_conference_handover',
   SERIAL_NUMBERS: 'commissioning_serial_numbers',
   PROJECT_DOCUMENTS: 'commissioning_project_documents',
   EQUIPMENT_CATALOG: 'commissioning_equipment_catalog',
+  PERSONNEL_CATALOG: 'commissioning_personnel_catalog',
 };
 
 function getItem<T>(key: string, fallback: T): T {
@@ -78,6 +116,114 @@ function setItem<T>(key: string, value: T): void {
   }
 }
 
+export function normalizeSwitchPort(
+  port: Partial<NetworkSwitchPort>,
+  index: number,
+  switchIdPrefix = 'p'
+): NetworkSwitchPort {
+  const portNumber = port.portNumber?.trim() || `Port ${index + 1}`;
+  const rawSpeed = (port.speedStatus || '').toUpperCase();
+  const rawPortName = portNumber.toUpperCase();
+
+  let portType: SwitchPortType = 'RJ45';
+  if (port.portType && SWITCH_PORT_TYPES.includes(port.portType)) {
+    portType = port.portType;
+  } else if (rawSpeed.includes('SFP+') || rawPortName.includes('SFP+')) {
+    portType = 'SFP+';
+  } else if (rawSpeed.includes('COMBO') || rawPortName.includes('COMBO')) {
+    portType = 'SFP COMBO';
+  } else if (rawSpeed.includes('SFP') || rawPortName.includes('SFP')) {
+    portType = 'SFP';
+  }
+
+  let poeType: SwitchPoeType = 'Non POE';
+  const rawPoe = (port.poeStatus || '').toUpperCase();
+  if (port.poeType && SWITCH_POE_TYPES.includes(port.poeType)) {
+    poeType = port.poeType;
+  } else if (rawPoe.includes('AT') || rawPoe.includes('POE+') || rawPoe.includes('30W') || rawPoe.includes('25.5')) {
+    poeType = 'POE .AT';
+  } else if (rawPoe.includes('AF') || (rawPoe.includes('POE') && !rawPoe.includes('NON') && !rawPoe.includes('OFF'))) {
+    poeType = 'POE .AF';
+  }
+
+  const rawVlan = port.vlanId || '';
+  let vlanMode: SwitchPortVlanMode = 'ACCESS';
+  if (port.vlanMode && SWITCH_VLAN_MODES.includes(port.vlanMode)) {
+    vlanMode = port.vlanMode;
+  } else if (/trunk/i.test(rawVlan)) {
+    vlanMode = 'TRUNK';
+  }
+
+  let vid = port.vid?.trim() || '';
+  if (!vid) {
+    const matchedNums = rawVlan.match(/\d+(?:\s*,\s*\d+)*/);
+    if (matchedNums) {
+      vid = matchedNums[0].replace(/\s+/g, '');
+    } else if (vlanMode === 'TRUNK') {
+      vid = '1,10,20,30';
+    } else {
+      vid = '1';
+    }
+  }
+
+  const connectedDevice = port.connectedDevice ?? '';
+  let portStatus: SwitchPortStatus = 'OFF';
+  if (port.portStatus && SWITCH_PORT_STATUSES.includes(port.portStatus)) {
+    portStatus = port.portStatus;
+  } else if (/down|off/i.test(port.speedStatus || '')) {
+    portStatus = 'OFF';
+  } else if (connectedDevice.trim().length > 0) {
+    portStatus = 'ON';
+  }
+
+  return {
+    ...port,
+    id: port.id || `${switchIdPrefix}-p-${index + 1}`,
+    portNumber,
+    portType,
+    poeType,
+    connectedDevice,
+    vid,
+    vlanMode,
+    portStatus,
+  };
+}
+
+export function resizeSwitchPorts(
+  existingPorts: NetworkSwitchPort[] | undefined,
+  targetCount: number,
+  switchIdPrefix = 'p'
+): NetworkSwitchPort[] {
+  const safeCount = Math.max(1, Math.min(96, Math.round(targetCount) || 24));
+  const current = Array.isArray(existingPorts) ? existingPorts : [];
+  const result: NetworkSwitchPort[] = [];
+
+  for (let i = 0; i < safeCount; i++) {
+    if (current[i]) {
+      result.push(normalizeSwitchPort(current[i], i, switchIdPrefix));
+    } else {
+      let defaultPortType: SwitchPortType = 'RJ45';
+      if ((safeCount === 28 || safeCount === 52) && i >= safeCount - 4) {
+        defaultPortType = 'SFP+';
+      } else if ((safeCount === 10 || safeCount === 26) && i >= safeCount - 2) {
+        defaultPortType = 'SFP';
+      }
+      result.push({
+        id: `${switchIdPrefix}-p-${i + 1}`,
+        portNumber: `Port ${i + 1}`,
+        portType: defaultPortType,
+        poeType: 'Non POE',
+        connectedDevice: '',
+        vid: '1',
+        vlanMode: 'ACCESS',
+        portStatus: 'OFF',
+      });
+    }
+  }
+
+  return result;
+}
+
 export const StorageService = {
   // Initialize storage if empty
   initStorage() {
@@ -92,6 +238,15 @@ export const StorageService = {
       setItem(KEYS.ACCESS_CONTROL, SAMPLE_ACCESS_CONTROL_CONFIGS);
       setItem(KEYS.ACCESS_CONTROL_HANDOVER, SAMPLE_ACCESS_CONTROL_HANDOVER);
       setItem(KEYS.FIRE_ALARM, SAMPLE_FIRE_ALARM_CONFIGS);
+      setItem(KEYS.FIRE_ALARM_HANDOVER, SAMPLE_FIRE_ALARM_HANDOVER);
+      setItem(KEYS.NETWORK_SWITCH, SAMPLE_NETWORK_SWITCHES);
+      setItem(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER);
+      setItem(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS);
+      setItem(KEYS.ACCESS_POINT_HANDOVER, SAMPLE_ACCESS_POINT_HANDOVER);
+      setItem(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS);
+      setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, SAMPLE_PUBLIC_ADDRESS_HANDOVER);
+      setItem(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS);
+      setItem(KEYS.CONFERENCE_HANDOVER, SAMPLE_CONFERENCE_HANDOVER);
       setItem(KEYS.SERIAL_NUMBERS, SAMPLE_SERIAL_NUMBERS);
       setItem(KEYS.PROJECT_DOCUMENTS, SAMPLE_PROJECT_DOCUMENTS);
       setItem(KEYS.ACTIVE_PROJECT_ID, SAMPLE_PROJECTS[0].id);
@@ -104,6 +259,30 @@ export const StorageService = {
       }
       if (!localStorage.getItem(KEYS.ACCESS_CONTROL_HANDOVER)) {
         setItem(KEYS.ACCESS_CONTROL_HANDOVER, SAMPLE_ACCESS_CONTROL_HANDOVER);
+      }
+      if (!localStorage.getItem(KEYS.FIRE_ALARM_HANDOVER)) {
+        setItem(KEYS.FIRE_ALARM_HANDOVER, SAMPLE_FIRE_ALARM_HANDOVER);
+      }
+      if (!localStorage.getItem(KEYS.NETWORK_HANDOVER)) {
+        setItem(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER);
+      }
+      if (!localStorage.getItem(KEYS.ACCESS_POINT)) {
+        setItem(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS);
+      }
+      if (!localStorage.getItem(KEYS.ACCESS_POINT_HANDOVER)) {
+        setItem(KEYS.ACCESS_POINT_HANDOVER, SAMPLE_ACCESS_POINT_HANDOVER);
+      }
+      if (!localStorage.getItem(KEYS.PUBLIC_ADDRESS)) {
+        setItem(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS);
+      }
+      if (!localStorage.getItem(KEYS.PUBLIC_ADDRESS_HANDOVER)) {
+        setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, SAMPLE_PUBLIC_ADDRESS_HANDOVER);
+      }
+      if (!localStorage.getItem(KEYS.CONFERENCE)) {
+        setItem(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS);
+      }
+      if (!localStorage.getItem(KEYS.CONFERENCE_HANDOVER)) {
+        setItem(KEYS.CONFERENCE_HANDOVER, SAMPLE_CONFERENCE_HANDOVER);
       }
       if (!localStorage.getItem(KEYS.PROJECT_DOCUMENTS)) {
         setItem(KEYS.PROJECT_DOCUMENTS, SAMPLE_PROJECT_DOCUMENTS);
@@ -122,6 +301,15 @@ export const StorageService = {
     setItem(KEYS.ACCESS_CONTROL, SAMPLE_ACCESS_CONTROL_CONFIGS);
     setItem(KEYS.ACCESS_CONTROL_HANDOVER, SAMPLE_ACCESS_CONTROL_HANDOVER);
     setItem(KEYS.FIRE_ALARM, SAMPLE_FIRE_ALARM_CONFIGS);
+    setItem(KEYS.FIRE_ALARM_HANDOVER, SAMPLE_FIRE_ALARM_HANDOVER);
+    setItem(KEYS.NETWORK_SWITCH, SAMPLE_NETWORK_SWITCHES);
+    setItem(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER);
+    setItem(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS);
+    setItem(KEYS.ACCESS_POINT_HANDOVER, SAMPLE_ACCESS_POINT_HANDOVER);
+    setItem(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS);
+    setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, SAMPLE_PUBLIC_ADDRESS_HANDOVER);
+    setItem(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS);
+    setItem(KEYS.CONFERENCE_HANDOVER, SAMPLE_CONFERENCE_HANDOVER);
     setItem(KEYS.SERIAL_NUMBERS, SAMPLE_SERIAL_NUMBERS);
     setItem(KEYS.PROJECT_DOCUMENTS, SAMPLE_PROJECT_DOCUMENTS);
     setItem(KEYS.ACTIVE_PROJECT_ID, SAMPLE_PROJECTS[0].id);
@@ -133,8 +321,12 @@ export const StorageService = {
     return raw.map((p) => {
       const sampleMatch = SAMPLE_PROJECTS.find((s) => s.id === p.id);
       const inspector = p.inspectorName || p.engineerName || sampleMatch?.inspectorName || '';
+      let projectCode = p.projectCode;
+      if (projectCode === 'PRJ-2026-HTA') projectCode = 'WSS-2026-001';
+      if (projectCode === 'PRJ-2026-LOG') projectCode = 'WSS-2026-002';
       return {
         ...p,
+        projectCode: projectCode || sampleMatch?.projectCode || '',
         installedSystems:
           Array.isArray(p.installedSystems) && p.installedSystems.length > 0
             ? p.installedSystems
@@ -144,6 +336,30 @@ export const StorageService = {
         engineerName: inspector,
       };
     });
+  },
+
+  generateNextProjectCode(year?: number): string {
+    const targetYear = year || new Date().getFullYear();
+    const prefix = `WSS-${targetYear}-`;
+    const projects = this.getProjects();
+    let maxSeq = 0;
+
+    projects.forEach((p) => {
+      const code = (p.projectCode || '').trim().toUpperCase();
+      if (code.startsWith(prefix)) {
+        const suffix = code.slice(prefix.length);
+        const match = suffix.match(/^(\d+)/);
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (!Number.isNaN(num) && num > maxSeq) {
+            maxSeq = num;
+          }
+        }
+      }
+    });
+
+    const nextSeq = String(maxSeq + 1).padStart(3, '0');
+    return `${prefix}${nextSeq}`;
   },
 
   getActiveProjectId(): string {
@@ -224,6 +440,42 @@ export const StorageService = {
     setItem(
       KEYS.FIRE_ALARM,
       this.getFireAlarms().filter((f) => f.projectId !== id)
+    );
+    setItem(
+      KEYS.FIRE_ALARM_HANDOVER,
+      this.getFireAlarmHandovers().filter((fh) => fh.projectId !== id)
+    );
+    setItem(
+      KEYS.NETWORK_SWITCH,
+      this.getNetworkSwitches().filter((sw) => sw.projectId !== id)
+    );
+    setItem(
+      KEYS.NETWORK_HANDOVER,
+      this.getNetworkHandovers().filter((nh) => nh.projectId !== id)
+    );
+    setItem(
+      KEYS.ACCESS_POINT,
+      this.getAccessPoints().filter((ap) => ap.projectId !== id)
+    );
+    setItem(
+      KEYS.ACCESS_POINT_HANDOVER,
+      this.getAccessPointHandovers().filter((aph) => aph.projectId !== id)
+    );
+    setItem(
+      KEYS.PUBLIC_ADDRESS,
+      this.getPublicAddresses().filter((pa) => pa.projectId !== id)
+    );
+    setItem(
+      KEYS.PUBLIC_ADDRESS_HANDOVER,
+      this.getPublicAddressHandovers().filter((pah) => pah.projectId !== id)
+    );
+    setItem(
+      KEYS.CONFERENCE,
+      this.getConferences().filter((cf) => cf.projectId !== id)
+    );
+    setItem(
+      KEYS.CONFERENCE_HANDOVER,
+      this.getConferenceHandovers().filter((cfh) => cfh.projectId !== id)
     );
     setItem(
       KEYS.PROJECT_DOCUMENTS,
@@ -343,6 +595,100 @@ export const StorageService = {
     return this.saveEquipmentCatalog({
       ...current,
       brands: current.brands.filter((b) => b !== brandName),
+    });
+  },
+
+  // 1.2 Project Personnel Catalog (ชื่อโปรเจ็คเมเนเจอร์ & ชื่อผู้ตรวจสอบและตั้งค่าระบบ - เลือก/เพิ่ม/ลบได้)
+  getPersonnelCatalog(): ProjectPersonnelCatalog {
+    const stored = getItem<ProjectPersonnelCatalog | null>(KEYS.PERSONNEL_CATALOG, null);
+    if (!stored || !Array.isArray(stored.projectManagers) || !Array.isArray(stored.inspectors)) {
+      const existingProjects = this.getProjects();
+      const projectManagers = Array.from(
+        new Set(
+          [
+            ...DEFAULT_PROJECT_MANAGERS,
+            ...existingProjects.map((p) => (p.projectManager || '').trim()),
+          ].filter(Boolean)
+        )
+      );
+      const inspectors = Array.from(
+        new Set(
+          [
+            ...DEFAULT_INSPECTORS,
+            ...existingProjects.map((p) => (p.inspectorName || p.engineerName || '').trim()),
+          ].filter(Boolean)
+        )
+      );
+      const defaults: ProjectPersonnelCatalog = { projectManagers, inspectors };
+      setItem(KEYS.PERSONNEL_CATALOG, defaults);
+      return defaults;
+    }
+    return {
+      projectManagers: stored.projectManagers,
+      inspectors: stored.inspectors,
+    };
+  },
+
+  savePersonnelCatalog(catalog: ProjectPersonnelCatalog): ProjectPersonnelCatalog {
+    const cleaned: ProjectPersonnelCatalog = {
+      projectManagers: Array.from(
+        new Set(catalog.projectManagers.map((s) => s.trim()).filter(Boolean))
+      ),
+      inspectors: Array.from(
+        new Set(catalog.inspectors.map((s) => s.trim()).filter(Boolean))
+      ),
+    };
+    setItem(KEYS.PERSONNEL_CATALOG, cleaned);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('commissioning:personnel-catalog-updated'));
+    }
+    if (auth.currentUser) {
+      syncPersonnelCatalogToFirestore(cleaned).catch((err) =>
+        console.error('Background Firestore personnel catalog sync error:', err)
+      );
+    }
+    return cleaned;
+  },
+
+  addProjectManagerOption(name: string): ProjectPersonnelCatalog {
+    const trimmed = name.trim();
+    const current = this.getPersonnelCatalog();
+    if (!trimmed) return current;
+    if (current.projectManagers.some((m) => m.toLowerCase() === trimmed.toLowerCase())) {
+      return current;
+    }
+    return this.savePersonnelCatalog({
+      ...current,
+      projectManagers: [...current.projectManagers, trimmed],
+    });
+  },
+
+  removeProjectManagerOption(name: string): ProjectPersonnelCatalog {
+    const current = this.getPersonnelCatalog();
+    return this.savePersonnelCatalog({
+      ...current,
+      projectManagers: current.projectManagers.filter((m) => m !== name),
+    });
+  },
+
+  addInspectorOption(name: string): ProjectPersonnelCatalog {
+    const trimmed = name.trim();
+    const current = this.getPersonnelCatalog();
+    if (!trimmed) return current;
+    if (current.inspectors.some((i) => i.toLowerCase() === trimmed.toLowerCase())) {
+      return current;
+    }
+    return this.savePersonnelCatalog({
+      ...current,
+      inspectors: [...current.inspectors, trimmed],
+    });
+  },
+
+  removeInspectorOption(name: string): ProjectPersonnelCatalog {
+    const current = this.getPersonnelCatalog();
+    return this.savePersonnelCatalog({
+      ...current,
+      inspectors: current.inspectors.filter((i) => i !== name),
     });
   },
   saveEquipment(item: Equipment) {
@@ -599,10 +945,84 @@ export const StorageService = {
     setItem(KEYS.FIRE_ALARM, all);
   },
 
-  // 8. Network Switch Configs & Handover
-  getNetworkSwitches(projectId?: string): NetworkSwitchItem[] {
-    const all = getItem<NetworkSwitchItem[]>(KEYS.NETWORK_SWITCH, SAMPLE_NETWORK_SWITCHES);
+  // 7.1 Fire Alarm Handover
+  getFireAlarmHandovers(projectId?: string): FireAlarmHandoverItem[] {
+    const all = getItem<FireAlarmHandoverItem[]>(
+      KEYS.FIRE_ALARM_HANDOVER,
+      SAMPLE_FIRE_ALARM_HANDOVER
+    );
     return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  saveFireAlarmHandover(item: FireAlarmHandoverItem) {
+    const all = this.getFireAlarmHandovers();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.FIRE_ALARM_HANDOVER, all);
+  },
+  deleteFireAlarmHandover(id: string) {
+    const all = this.getFireAlarmHandovers().filter((i) => i.id !== id);
+    setItem(KEYS.FIRE_ALARM_HANDOVER, all);
+  },
+  syncFromFireAlarmConfigs(projectId: string): number {
+    const configs = this.getFireAlarms(projectId);
+    const existing = this.getFireAlarmHandovers(projectId);
+    const allHandovers = this.getFireAlarmHandovers();
+    let addedCount = 0;
+
+    configs.forEach((fa, idx) => {
+      const code = `FA-${fa.zone.replace(/\s+/g, '')}-${fa.loopAddress.replace(/[^0-9A-Za-z]/g, '').slice(-4) || idx + 1}`;
+      const alreadyHas = existing.some(
+        (h) =>
+          (h.loopAddress.toLowerCase() === fa.loopAddress.toLowerCase() &&
+            h.zone.toLowerCase() === fa.zone.toLowerCase()) ||
+          h.deviceCode.toLowerCase() === code.toLowerCase()
+      );
+      if (!alreadyHas) {
+        const newItem: FireAlarmHandoverItem = {
+          id: `fa-ho-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          projectId,
+          deviceCode: code,
+          panelName: fa.panelName,
+          zone: fa.zone,
+          loopAddress: fa.loopAddress,
+          deviceType: fa.deviceType,
+          location: fa.location,
+          testResult: fa.testResult,
+          details: fa.interlockFunction
+            ? `ผลทดสอบ: ${fa.testResult} | Interlock: ${fa.interlockFunction}`
+            : `ผลทดสอบ: ${fa.testResult}`,
+          handoverStatus: fa.commissionStatus || 'Passed',
+          inspectedBy: fa.testedBy || '',
+          inspectionDate: fa.testedDate || new Date().toISOString().split('T')[0],
+          notes: fa.notes || '',
+        };
+        allHandovers.push(newItem);
+        addedCount++;
+      }
+    });
+
+    if (addedCount > 0) {
+      setItem(KEYS.FIRE_ALARM_HANDOVER, allHandovers);
+    }
+    return addedCount;
+  },
+
+  // 8. Network Switch Configs
+  getNetworkSwitches(projectId?: string): NetworkSwitchItem[] {
+    const raw = getItem<NetworkSwitchItem[]>(KEYS.NETWORK_SWITCH, SAMPLE_NETWORK_SWITCHES);
+    const normalized = raw.map((sw) => {
+      const targetPorts = Math.max(1, Math.min(96, Number(sw.totalPorts) || sw.ports?.length || 24));
+      return {
+        ...sw,
+        totalPorts: targetPorts,
+        ports: resizeSwitchPorts(sw.ports, targetPorts, sw.id),
+      };
+    });
+    return projectId ? normalized.filter((item) => item.projectId === projectId) : normalized;
   },
   saveNetworkSwitch(item: NetworkSwitchItem) {
     const all = this.getNetworkSwitches();
@@ -617,6 +1037,378 @@ export const StorageService = {
   deleteNetworkSwitch(id: string) {
     const all = this.getNetworkSwitches().filter((i) => i.id !== id);
     setItem(KEYS.NETWORK_SWITCH, all);
+  },
+
+  // 8.1 Network & Switch Handover
+  getNetworkHandovers(projectId?: string): NetworkHandoverItem[] {
+    const all = getItem<NetworkHandoverItem[]>(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER);
+    return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  saveNetworkHandover(item: NetworkHandoverItem) {
+    const all = this.getNetworkHandovers();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.NETWORK_HANDOVER, all);
+  },
+  deleteNetworkHandover(id: string) {
+    const all = this.getNetworkHandovers().filter((i) => i.id !== id);
+    setItem(KEYS.NETWORK_HANDOVER, all);
+  },
+  syncFromNetworkSwitches(projectId: string): number {
+    const switches = this.getNetworkSwitches(projectId);
+    const existing = this.getNetworkHandovers(projectId);
+    const allHandovers = this.getNetworkHandovers();
+    let addedCount = 0;
+
+    switches.forEach((sw) => {
+      const alreadyHas = existing.some(
+        (h) => h.nodeCode.toLowerCase() === sw.switchName.toLowerCase()
+      );
+      if (!alreadyHas) {
+        const newItem: NetworkHandoverItem = {
+          id: `net-ho-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          projectId,
+          nodeCode: sw.switchName,
+          deviceName: sw.description || sw.switchName,
+          brandModel: `${sw.brand} ${sw.model}`.trim(),
+          ipAddress: sw.ipAddress,
+          vlanSummary: sw.totalPorts ? `${sw.totalPorts} Ports` : '',
+          location: sw.location,
+          installationImage: sw.installationImage,
+          cablingImage: sw.rackImage,
+          details: `ดึงข้อมูลจากตาราง Network Switch | S/N: ${sw.serialNumber || '-'}`,
+          handoverStatus: sw.handoverStatus || 'Passed',
+          inspectedBy: sw.inspectedBy || '',
+          inspectionDate: sw.inspectionDate || new Date().toISOString().split('T')[0],
+          notes: sw.notes || '',
+        };
+        allHandovers.push(newItem);
+        addedCount++;
+      }
+    });
+
+    if (addedCount > 0) {
+      setItem(KEYS.NETWORK_HANDOVER, allHandovers);
+    }
+    return addedCount;
+  },
+
+  // 8.2 Wireless Access Point (AP) Configs & Handover
+  getAccessPoints(projectId?: string): AccessPointConfig[] {
+    const raw = getItem<AccessPointConfig[]>(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS);
+    let migrated = false;
+    const all = raw.map((item) => {
+      const sampleMatch = SAMPLE_ACCESS_POINTS.find((s) => s.id === item.id || s.apName === item.apName);
+      let next = { ...item };
+      if (!next.apName && next.apCode) {
+        next.apName = next.apCode;
+        migrated = true;
+      }
+      if (!Array.isArray(next.ssids) || next.ssids.length === 0) {
+        if (sampleMatch?.ssids && sampleMatch.ssids.length > 0) {
+          next.ssids = sampleMatch.ssids.map((s) => ({ ...s }));
+        } else if (next.ssidList && next.ssidList.trim()) {
+          next.ssids = next.ssidList
+            .split(',')
+            .map((name) => name.trim())
+            .filter(Boolean)
+            .map((ssidName, idx) => ({
+              id: `ssid-mig-${item.id}-${idx}`,
+              ssidName,
+              password: '',
+            }));
+        } else {
+          next.ssids = [];
+        }
+        migrated = true;
+      }
+      if (next.showSignalInReport === undefined) {
+        next.showSignalInReport = true;
+        migrated = true;
+      }
+      return next;
+    });
+    if (migrated) {
+      setItem(KEYS.ACCESS_POINT, all);
+    }
+    return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  saveAccessPoint(item: AccessPointConfig) {
+    const all = this.getAccessPoints();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.ACCESS_POINT, all);
+  },
+  deleteAccessPoint(id: string) {
+    const all = this.getAccessPoints().filter((i) => i.id !== id);
+    setItem(KEYS.ACCESS_POINT, all);
+  },
+  getAccessPointHandovers(projectId?: string): AccessPointHandoverItem[] {
+    const raw = getItem<AccessPointHandoverItem[]>(
+      KEYS.ACCESS_POINT_HANDOVER,
+      SAMPLE_ACCESS_POINT_HANDOVER
+    );
+    let migrated = false;
+    const all = raw.map((item) => {
+      const sampleMatch = SAMPLE_ACCESS_POINT_HANDOVER.find(
+        (s) => s.id === item.id || s.apName === item.apName
+      );
+      let next = { ...item };
+      if (!next.apName && next.apCode) {
+        next.apName = next.apCode;
+        migrated = true;
+      }
+      if (!Array.isArray(next.ssids) || next.ssids.length === 0) {
+        if (sampleMatch?.ssids && sampleMatch.ssids.length > 0) {
+          next.ssids = sampleMatch.ssids.map((s) => ({ ...s }));
+        } else if (next.ssidList && next.ssidList.trim()) {
+          next.ssids = next.ssidList
+            .split(',')
+            .map((name) => name.trim())
+            .filter(Boolean)
+            .map((ssidName, idx) => ({
+              id: `ssid-ho-mig-${item.id}-${idx}`,
+              ssidName,
+              password: '',
+            }));
+        } else {
+          next.ssids = [];
+        }
+        migrated = true;
+      }
+      if (next.showSignalInReport === undefined) {
+        next.showSignalInReport = true;
+        migrated = true;
+      }
+      return next;
+    });
+    if (migrated) {
+      setItem(KEYS.ACCESS_POINT_HANDOVER, all);
+    }
+    return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  saveAccessPointHandover(item: AccessPointHandoverItem) {
+    const all = this.getAccessPointHandovers();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.ACCESS_POINT_HANDOVER, all);
+  },
+  deleteAccessPointHandover(id: string) {
+    const all = this.getAccessPointHandovers().filter((i) => i.id !== id);
+    setItem(KEYS.ACCESS_POINT_HANDOVER, all);
+  },
+  syncFromAccessPoints(projectId: string): number {
+    const configs = this.getAccessPoints(projectId);
+    const existing = this.getAccessPointHandovers(projectId);
+    const allHandovers = this.getAccessPointHandovers();
+    let addedCount = 0;
+
+    configs.forEach((ap) => {
+      const hostKey = (ap.apName || ap.apCode || '').trim().toLowerCase();
+      const alreadyHas = existing.some(
+        (h) => (h.apName || h.apCode || '').trim().toLowerCase() === hostKey
+      );
+      if (!alreadyHas) {
+        const clonedSsids = (ap.ssids || []).map((s, idx) => ({
+          ...s,
+          id: `ssid-ho-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 5)}`,
+        }));
+        const newItem: AccessPointHandoverItem = {
+          id: `ap-ho-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          projectId,
+          apName: ap.apName || ap.apCode || 'AP-UNNAMED',
+          brandModel: ap.brandModel,
+          macAddress: ap.macAddress,
+          ipAddress: ap.ipAddress,
+          ssidList: clonedSsids.length > 0 ? clonedSsids.map((s) => s.ssidName).join(', ') : ap.ssidList,
+          ssids: clonedSsids,
+          signalTestResult: ap.signalTestResult,
+          showSignalInReport: ap.showSignalInReport !== false,
+          location: ap.location,
+          details: `ย่านความถี่: ${ap.frequencyBand} | Switch: ${ap.connectedSwitchPort || '-'} | POE: ${ap.poeType || '-'}`,
+          handoverStatus: ap.commissionStatus || 'Passed',
+          inspectedBy: ap.testedBy || '',
+          inspectionDate: ap.testedDate || new Date().toISOString().split('T')[0],
+          notes: ap.notes || '',
+        };
+        allHandovers.push(newItem);
+        addedCount++;
+      }
+    });
+
+    if (addedCount > 0) {
+      setItem(KEYS.ACCESS_POINT_HANDOVER, allHandovers);
+    }
+    return addedCount;
+  },
+
+  // 10. Public Address (PA) Configs & Handover
+  getPublicAddresses(projectId?: string): PublicAddressConfig[] {
+    const all = getItem<PublicAddressConfig[]>(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS);
+    return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  savePublicAddress(item: PublicAddressConfig) {
+    const all = this.getPublicAddresses();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.PUBLIC_ADDRESS, all);
+  },
+  deletePublicAddress(id: string) {
+    const all = this.getPublicAddresses().filter((i) => i.id !== id);
+    setItem(KEYS.PUBLIC_ADDRESS, all);
+  },
+  getPublicAddressHandovers(projectId?: string): PublicAddressHandoverItem[] {
+    const all = getItem<PublicAddressHandoverItem[]>(
+      KEYS.PUBLIC_ADDRESS_HANDOVER,
+      SAMPLE_PUBLIC_ADDRESS_HANDOVER
+    );
+    return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  savePublicAddressHandover(item: PublicAddressHandoverItem) {
+    const all = this.getPublicAddressHandovers();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, all);
+  },
+  deletePublicAddressHandover(id: string) {
+    const all = this.getPublicAddressHandovers().filter((i) => i.id !== id);
+    setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, all);
+  },
+  syncFromPublicAddress(projectId: string): number {
+    const configs = this.getPublicAddresses(projectId);
+    const existing = this.getPublicAddressHandovers(projectId);
+    const allHandovers = this.getPublicAddressHandovers();
+    let addedCount = 0;
+
+    configs.forEach((pa) => {
+      const alreadyHas = existing.some(
+        (h) => h.zoneCode.toLowerCase() === pa.zoneCode.toLowerCase()
+      );
+      if (!alreadyHas) {
+        const newItem: PublicAddressHandoverItem = {
+          id: `pa-ho-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          projectId,
+          zoneCode: pa.zoneCode,
+          zoneName: pa.zoneName,
+          deviceType: pa.deviceType,
+          brandModel: pa.brandModel,
+          speakerCount: pa.speakerCount,
+          splLevel: pa.splLevel,
+          fireAlarmInterlock: pa.fireAlarmInterlock,
+          location: pa.location,
+          details: `ระบบสาย: ${pa.lineVoltage} | กำลังขับ: ${pa.wattageTap || '-'} | Line Check: ${pa.impedanceLoad || '-'}`,
+          handoverStatus: pa.commissionStatus || 'Passed',
+          inspectedBy: pa.testedBy || '',
+          inspectionDate: pa.testedDate || new Date().toISOString().split('T')[0],
+          notes: pa.notes || '',
+        };
+        allHandovers.push(newItem);
+        addedCount++;
+      }
+    });
+
+    if (addedCount > 0) {
+      setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, allHandovers);
+    }
+    return addedCount;
+  },
+
+  // 11. Conference System Configs & Handover
+  getConferences(projectId?: string): ConferenceConfig[] {
+    const all = getItem<ConferenceConfig[]>(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS);
+    return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  saveConference(item: ConferenceConfig) {
+    const all = this.getConferences();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.CONFERENCE, all);
+  },
+  deleteConference(id: string) {
+    const all = this.getConferences().filter((i) => i.id !== id);
+    setItem(KEYS.CONFERENCE, all);
+  },
+  getConferenceHandovers(projectId?: string): ConferenceHandoverItem[] {
+    const all = getItem<ConferenceHandoverItem[]>(
+      KEYS.CONFERENCE_HANDOVER,
+      SAMPLE_CONFERENCE_HANDOVER
+    );
+    return projectId ? all.filter((item) => item.projectId === projectId) : all;
+  },
+  saveConferenceHandover(item: ConferenceHandoverItem) {
+    const all = this.getConferenceHandovers();
+    const index = all.findIndex((i) => i.id === item.id);
+    if (index >= 0) {
+      all[index] = item;
+    } else {
+      all.push(item);
+    }
+    setItem(KEYS.CONFERENCE_HANDOVER, all);
+  },
+  deleteConferenceHandover(id: string) {
+    const all = this.getConferenceHandovers().filter((i) => i.id !== id);
+    setItem(KEYS.CONFERENCE_HANDOVER, all);
+  },
+  syncFromConference(projectId: string): number {
+    const configs = this.getConferences(projectId);
+    const existing = this.getConferenceHandovers(projectId);
+    const allHandovers = this.getConferenceHandovers();
+    let addedCount = 0;
+
+    configs.forEach((cf) => {
+      const alreadyHas = existing.some(
+        (h) => h.unitCode.toLowerCase() === cf.unitCode.toLowerCase()
+      );
+      if (!alreadyHas) {
+        const newItem: ConferenceHandoverItem = {
+          id: `conf-ho-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          projectId,
+          unitCode: cf.unitCode,
+          roomName: cf.roomName,
+          deviceType: cf.deviceType,
+          brandModel: cf.brandModel,
+          seatNumber: cf.seatNumber,
+          connectionType: cf.connectionType,
+          audioTestResult: cf.audioTestResult,
+          details: `โหมดไมค์: ${cf.micMode || '-'} | IP/Channel: ${cf.ipOrChannel || '-'} | กล้อง Tracking: ${cf.cameraTracking || '-'}`,
+          handoverStatus: cf.commissionStatus || 'Passed',
+          inspectedBy: cf.testedBy || '',
+          inspectionDate: cf.testedDate || new Date().toISOString().split('T')[0],
+          notes: cf.notes || '',
+        };
+        allHandovers.push(newItem);
+        addedCount++;
+      }
+    });
+
+    if (addedCount > 0) {
+      setItem(KEYS.CONFERENCE_HANDOVER, allHandovers);
+    }
+    return addedCount;
   },
 
   // 9. Project Documents Repository (PDF, Word, Excel)
@@ -776,10 +1568,20 @@ export const StorageService = {
       cctvHandovers: this.getCctvHandovers(),
       recorders: this.getRecorders(),
       accessControls: this.getAccessControls(),
+      accessControlHandovers: this.getAccessControlHandovers(),
       fireAlarms: this.getFireAlarms(),
+      fireAlarmHandovers: this.getFireAlarmHandovers(),
       networkSwitches: this.getNetworkSwitches(),
+      networkHandovers: this.getNetworkHandovers(),
+      accessPoints: this.getAccessPoints(),
+      accessPointHandovers: this.getAccessPointHandovers(),
+      publicAddresses: this.getPublicAddresses(),
+      publicAddressHandovers: this.getPublicAddressHandovers(),
+      conferences: this.getConferences(),
+      conferenceHandovers: this.getConferenceHandovers(),
       projectDocuments: this.getProjectDocuments(),
       equipmentCatalog: this.getEquipmentCatalog(),
+      personnelCatalog: this.getPersonnelCatalog(),
       exportedAt: new Date().toISOString(),
     };
     return JSON.stringify(backup, null, 2);
@@ -797,10 +1599,20 @@ export const StorageService = {
       if (data.cctvHandovers) setItem(KEYS.CCTV_HANDOVER, data.cctvHandovers);
       if (data.recorders) setItem(KEYS.RECORDER, data.recorders);
       if (data.accessControls) setItem(KEYS.ACCESS_CONTROL, data.accessControls);
+      if (data.accessControlHandovers) setItem(KEYS.ACCESS_CONTROL_HANDOVER, data.accessControlHandovers);
       if (data.fireAlarms) setItem(KEYS.FIRE_ALARM, data.fireAlarms);
+      if (data.fireAlarmHandovers) setItem(KEYS.FIRE_ALARM_HANDOVER, data.fireAlarmHandovers);
       if (data.networkSwitches) setItem(KEYS.NETWORK_SWITCH, data.networkSwitches);
+      if (data.networkHandovers) setItem(KEYS.NETWORK_HANDOVER, data.networkHandovers);
+      if (data.accessPoints) setItem(KEYS.ACCESS_POINT, data.accessPoints);
+      if (data.accessPointHandovers) setItem(KEYS.ACCESS_POINT_HANDOVER, data.accessPointHandovers);
+      if (data.publicAddresses) setItem(KEYS.PUBLIC_ADDRESS, data.publicAddresses);
+      if (data.publicAddressHandovers) setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, data.publicAddressHandovers);
+      if (data.conferences) setItem(KEYS.CONFERENCE, data.conferences);
+      if (data.conferenceHandovers) setItem(KEYS.CONFERENCE_HANDOVER, data.conferenceHandovers);
       if (data.projectDocuments) setItem(KEYS.PROJECT_DOCUMENTS, data.projectDocuments);
       if (data.equipmentCatalog) setItem(KEYS.EQUIPMENT_CATALOG, data.equipmentCatalog);
+      if (data.personnelCatalog) setItem(KEYS.PERSONNEL_CATALOG, data.personnelCatalog);
       return true;
     } catch (err) {
       console.error('Import failed:', err);

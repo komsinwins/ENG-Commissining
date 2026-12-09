@@ -14,9 +14,19 @@ import {
   VlanIpRange,
   IpSetting,
   CctvConfig,
+  CctvHandoverItem,
   RecorderConfig,
   AccessControlConfig,
+  AccessControlHandoverItem,
   FireAlarmConfig,
+  FireAlarmHandoverItem,
+  NetworkHandoverItem,
+  AccessPointConfig,
+  AccessPointHandoverItem,
+  PublicAddressConfig,
+  PublicAddressHandoverItem,
+  ConferenceConfig,
+  ConferenceHandoverItem,
   TabType,
 } from '../types';
 
@@ -29,6 +39,17 @@ interface DashboardViewProps {
   recorderList: RecorderConfig[];
   accessControlList: AccessControlConfig[];
   fireAlarmList?: FireAlarmConfig[];
+  networkSwitchCount?: number;
+  accessPointList?: AccessPointConfig[];
+  publicAddressList?: PublicAddressConfig[];
+  conferenceList?: ConferenceConfig[];
+  cctvHandoverList?: CctvHandoverItem[];
+  accessControlHandoverList?: AccessControlHandoverItem[];
+  fireAlarmHandoverList?: FireAlarmHandoverItem[];
+  networkHandoverList?: NetworkHandoverItem[];
+  accessPointHandoverList?: AccessPointHandoverItem[];
+  publicAddressHandoverList?: PublicAddressHandoverItem[];
+  conferenceHandoverList?: ConferenceHandoverItem[];
   documentCount?: number;
   onNavigateTab: (tab: TabType) => void;
 }
@@ -41,6 +62,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   recorderList,
   accessControlList,
   fireAlarmList = [],
+  networkSwitchCount = 0,
+  accessPointList = [],
+  publicAddressList = [],
+  conferenceList = [],
+  cctvHandoverList = [],
+  accessControlHandoverList = [],
+  fireAlarmHandoverList = [],
+  networkHandoverList = [],
+  accessPointHandoverList = [],
+  publicAddressHandoverList = [],
+  conferenceHandoverList = [],
   documentCount = 0,
   onNavigateTab,
 }) => {
@@ -129,13 +161,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {
           tab: 'network_switch',
           name: 'สวิตช์เครือข่าย Switch',
-          countText: 'Port Mapping',
-          desc: 'ตรวจสอบพอร์ต PoE, VLAN และภาพถ่ายตู้ Rack',
+          countText: `${networkSwitchCount} เครื่อง`,
+          desc: 'ตรวจสอบพอร์ต PoE, VLAN และผังการเชื่อมต่อสวิตช์',
+        },
+        {
+          tab: 'access_point',
+          name: 'อุปกรณ์ Access Point (Wi-Fi)',
+          countText: `${accessPointList.length} ตัว`,
+          desc: 'ตั้งค่า IP, MAC, SSID, VLAN, ช่องสัญญาณ RF, POE และผลทดสอบสัญญาณ',
         },
       ],
     },
     {
-      title: 'ระบบกล้องวงจรปิด CCTV',
+      title: 'ตั้งค่าระบบกล้องวงจรปิด CCTV',
       accentColor: 'text-teal-700',
       hoverBg: 'hover:bg-teal-50/60',
       items: [
@@ -146,12 +184,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           desc: 'ความละเอียด FPS การบีบอัดภาพ และช่องบันทึก NVR',
         },
         {
-          tab: 'cctv_handover',
-          name: 'ตรวจรับมอบ CCTV (16:9)',
-          countText: 'ส่งมอบงาน',
-          desc: 'บันทึกภาพมุมกล้องและตำแหน่งติดตั้งเพื่อส่งมอบงาน',
-        },
-        {
           tab: 'recorder',
           name: 'เครื่องบันทึก NVR / DVR',
           countText: `${recorderList.length} เครื่อง`,
@@ -160,7 +192,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       ],
     },
     {
-      title: 'ความปลอดภัย & แจ้งเหตุเพลิงไหม้',
+      title: 'ตั้งค่าระบบความปลอดภัย & แจ้งเหตุเพลิงไหม้',
       accentColor: 'text-amber-700',
       hoverBg: 'hover:bg-amber-50/60',
       items: [
@@ -171,18 +203,113 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           desc: 'หัวอ่าน กลอนไฟฟ้า และการทำงานร่วมกับ Fire Alarm Interlock',
         },
         {
-          tab: 'access_control_handover',
-          name: 'ตรวจรับมอบ Access Control',
-          countText: 'ส่งมอบงาน',
-          desc: 'เช็คลิสต์และภาพถ่ายรับมอบงานระบบควบคุมประตู',
-        },
-        {
           tab: 'fire_alarm',
           name: 'ระบบแจ้งเหตุเพลิงไหม้ Fire Alarm',
           countText: `${fireAlarmList.length} จุด`,
           desc: 'ตู้ควบคุม FACP อุปกรณ์ตรวจจับควัน-ความร้อน และผลทดสอบ',
         },
       ],
+    },
+    {
+      title: 'ระบบเสียงตามสาย & ชุดประชุม',
+      accentColor: 'text-violet-700',
+      hoverBg: 'hover:bg-violet-50/60',
+      items: [
+        {
+          tab: 'public_address',
+          name: 'ระบบ Public Address (PA)',
+          countText: `${publicAddressList.length} โซน/ชุด`,
+          desc: 'โซนประกาศ ลำโพง 100V Line ระดับความดัง dB(A) และ Fire Alarm Interlock',
+        },
+        {
+          tab: 'conference',
+          name: 'ระบบชุดประชุม (Conference)',
+          countText: `${conferenceList.length} ชุด`,
+          desc: 'เครื่องควบคุม CCU ไมค์ประธาน-ผู้ร่วมประชุม DSP เสียง และกล้อง Auto-Tracking',
+        },
+      ],
+    },
+  ];
+
+  const handoverModules: {
+    tab: TabType;
+    name: string;
+    systemLabel: string;
+    passed: number;
+    total: number;
+    desc: string;
+    barClass: string;
+    accentClass: string;
+  }[] = [
+    {
+      tab: 'network_handover',
+      name: 'ส่งมอบระบบโครงข่าย & Switch',
+      systemLabel: 'Network & Rack',
+      passed: networkHandoverList.filter((i) => i.handoverStatus === 'Passed').length,
+      total: networkHandoverList.length,
+      desc: 'ภาพตู้ Rack สวิตช์เครือข่าย การจัดเก็บสาย Patch Panel และผลตรวจรับ',
+      barClass: 'from-indigo-500 to-blue-500',
+      accentClass: 'text-indigo-700',
+    },
+    {
+      tab: 'access_point_handover',
+      name: 'ส่งมอบอุปกรณ์ Access Point (Wi-Fi)',
+      systemLabel: 'Wireless AP',
+      passed: accessPointHandoverList.filter((i) => i.handoverStatus === 'Passed').length,
+      total: accessPointHandoverList.length,
+      desc: 'ภาพจุดติดตั้ง AP บนฝ้า/ผนัง ผลวัดสัญญาณ Speedtest และสถานะ Controller',
+      barClass: 'from-sky-500 to-cyan-500',
+      accentClass: 'text-sky-700',
+    },
+    {
+      tab: 'cctv_handover',
+      name: 'ส่งมอบระบบกล้อง CCTV (16:9)',
+      systemLabel: 'CCTV System',
+      passed: cctvHandoverList.filter((i) => i.handoverStatus === 'Passed').length,
+      total: cctvHandoverList.length,
+      desc: 'ภาพจุดติดตั้งกล้องและภาพมุมมองกล้อง 16:9 สำหรับส่งมอบงาน',
+      barClass: 'from-teal-500 to-emerald-500',
+      accentClass: 'text-teal-700',
+    },
+    {
+      tab: 'access_control_handover',
+      name: 'ส่งมอบระบบ Access Control',
+      systemLabel: 'Access Control',
+      passed: accessControlHandoverList.filter((i) => i.handoverStatus === 'Passed').length,
+      total: accessControlHandoverList.length,
+      desc: 'ภาพถ่ายอุปกรณ์ประตูครบ 6 จุด และเช็คลิสต์ตรวจรับมอบระบบประตู',
+      barClass: 'from-amber-500 to-orange-500',
+      accentClass: 'text-amber-700',
+    },
+    {
+      tab: 'fire_alarm_handover',
+      name: 'ส่งมอบระบบแจ้งเหตุเพลิงไหม้',
+      systemLabel: 'Fire Alarm',
+      passed: fireAlarmHandoverList.filter((i) => i.handoverStatus === 'Passed').length,
+      total: fireAlarmHandoverList.length,
+      desc: 'ภาพจุดติดตั้งเซนเซอร์ หน้าจอทดสอบตู้ FACP และผลทดสอบ Interlock',
+      barClass: 'from-rose-500 to-orange-500',
+      accentClass: 'text-rose-700',
+    },
+    {
+      tab: 'public_address_handover',
+      name: 'ส่งมอบระบบ Public Address (PA)',
+      systemLabel: 'Public Address',
+      passed: publicAddressHandoverList.filter((i) => i.handoverStatus === 'Passed').length,
+      total: publicAddressHandoverList.length,
+      desc: 'ภาพตู้ควบคุม PA ลำโพงประจำโซน ผลวัดเสียง dB(A) และ Fire Interlock',
+      barClass: 'from-violet-500 to-indigo-500',
+      accentClass: 'text-violet-700',
+    },
+    {
+      tab: 'conference_handover',
+      name: 'ส่งมอบระบบชุดประชุม (Conference)',
+      systemLabel: 'Conference System',
+      passed: conferenceHandoverList.filter((i) => i.handoverStatus === 'Passed').length,
+      total: conferenceHandoverList.length,
+      desc: 'ภาพห้องประชุม ชุดไมค์ประธาน-ผู้ร่วมประชุม ผลทดสอบเสียง และ Auto-Tracking',
+      barClass: 'from-fuchsia-500 to-violet-500',
+      accentClass: 'text-fuchsia-700',
     },
   ];
 
@@ -388,14 +515,84 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* System Modules Directory */}
+      {/* Dedicated System Handovers Directory (แยกหัวข้อการส่งมอบของแต่ละระบบชัดเจน) */}
+      <div className="bg-white border border-emerald-100/90 rounded-2xl p-6 sm:p-7 shadow-[0_2px_10px_-6px_rgba(16,185,129,0.1)]">
+        <div className="pb-5 mb-5 border-b border-emerald-50 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h3 className="text-base font-heading font-semibold text-slate-900">
+              การส่งมอบงานแต่ละระบบ
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              แยกเอกสารตรวจรับ ภาพถ่ายหน้างาน และสถานะการส่งมอบของแต่ละระบบออกจากหน้าตั้งค่า
+            </p>
+          </div>
+          <span className="text-xs font-mono text-emerald-700 font-semibold tabular-nums">
+            รวมทั้งหมด{' '}
+            {networkHandoverList.length +
+              accessPointHandoverList.length +
+              cctvHandoverList.length +
+              accessControlHandoverList.length +
+              fireAlarmHandoverList.length +
+              publicAddressHandoverList.length +
+              conferenceHandoverList.length}{' '}
+            จุดส่งมอบ
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {handoverModules.map((mod) => {
+            const pct = mod.total > 0 ? Math.round((mod.passed / mod.total) * 100) : 0;
+            return (
+              <button
+                key={mod.tab}
+                type="button"
+                onClick={() => onNavigateTab(mod.tab)}
+                className="group bg-white border border-slate-200/90 hover:border-emerald-300 rounded-xl overflow-hidden text-left transition-all hover:shadow-[0_8px_20px_-12px_rgba(16,185,129,0.22)] cursor-pointer flex flex-col justify-between"
+              >
+                <div className={`h-1 w-full bg-gradient-to-r ${mod.barClass}`} />
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <div className={`text-[11px] font-semibold ${mod.accentClass}`}>
+                      {mod.systemLabel}
+                    </div>
+                    <div className="text-sm font-heading font-semibold text-slate-900 group-hover:text-emerald-700 transition-colors mt-0.5">
+                      {mod.name}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{mod.desc}</p>
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                    <div className="flex items-center justify-between text-xs tabular-nums">
+                      <span className="text-slate-500">
+                        ผ่านส่งมอบ <strong className="font-mono text-slate-800">{mod.passed}/{mod.total}</strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                        <span className="font-mono">{pct}%</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full bg-gradient-to-r ${mod.barClass} rounded-full transition-all`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* System Configuration Directory */}
       <div className="bg-white border border-blue-100/90 rounded-2xl p-6 sm:p-7 shadow-[0_2px_10px_-6px_rgba(37,99,235,0.08)]">
         <div className="pb-5 mb-6 border-b border-blue-50">
           <h3 className="text-base font-heading font-semibold text-slate-900">
             หมวดหมู่การตั้งค่าและตรวจสอบระบบ
           </h3>
           <p className="text-xs text-slate-500 mt-1">
-            เลือกหมวดหมู่เพื่อบันทึกข้อมูลอุปกรณ์ ตั้งค่าพารามิเตอร์ หรือจัดเก็บเอกสารส่งมอบงาน
+            เลือกหมวดหมู่เพื่อบันทึกข้อมูลอุปกรณ์ ตั้งค่าพารามิเตอร์ และจัดเก็บคลังเอกสารโครงการ
           </p>
         </div>
 

@@ -10,11 +10,14 @@ import {
   Cpu,
   Network,
   Globe,
+  Wifi,
   Camera,
   Server,
   KeyRound,
   Flame,
   ShieldCheck,
+  Volume2,
+  Mic,
   FolderOpen,
   Calculator,
   Printer,
@@ -36,7 +39,15 @@ import {
   AccessControlConfig,
   AccessControlHandoverItem,
   FireAlarmConfig,
+  FireAlarmHandoverItem,
   NetworkSwitchItem,
+  NetworkHandoverItem,
+  AccessPointConfig,
+  AccessPointHandoverItem,
+  PublicAddressConfig,
+  PublicAddressHandoverItem,
+  ConferenceConfig,
+  ConferenceHandoverItem,
   ProjectDocument,
   TabType,
 } from './types';
@@ -54,7 +65,15 @@ import { RecorderConfigTable } from './components/RecorderConfigTable';
 import { AccessControlConfigTable } from './components/AccessControlConfigTable';
 import { AccessControlHandoverTable } from './components/AccessControlHandoverTable';
 import { FireAlarmConfigTable } from './components/FireAlarmConfigTable';
+import { FireAlarmHandoverTable } from './components/FireAlarmHandoverTable';
 import { NetworkSwitchTable } from './components/NetworkSwitchTable';
+import { NetworkHandoverTable } from './components/NetworkHandoverTable';
+import { AccessPointConfigTable } from './components/AccessPointConfigTable';
+import { AccessPointHandoverTable } from './components/AccessPointHandoverTable';
+import { PublicAddressConfigTable } from './components/PublicAddressConfigTable';
+import { PublicAddressHandoverTable } from './components/PublicAddressHandoverTable';
+import { ConferenceConfigTable } from './components/ConferenceConfigTable';
+import { ConferenceHandoverTable } from './components/ConferenceHandoverTable';
 import { ProjectDocumentVault } from './components/ProjectDocumentVault';
 import { BatchIpGeneratorModal } from './components/Tools/BatchIpGeneratorModal';
 import { CctvStorageCalculatorModal } from './components/Tools/CctvStorageCalculatorModal';
@@ -82,7 +101,21 @@ export default function App() {
     AccessControlHandoverItem[]
   >([]);
   const [fireAlarmList, setFireAlarmList] = useState<FireAlarmConfig[]>([]);
+  const [fireAlarmHandoverList, setFireAlarmHandoverList] = useState<FireAlarmHandoverItem[]>([]);
   const [networkSwitchList, setNetworkSwitchList] = useState<NetworkSwitchItem[]>([]);
+  const [networkHandoverList, setNetworkHandoverList] = useState<NetworkHandoverItem[]>([]);
+  const [accessPointList, setAccessPointList] = useState<AccessPointConfig[]>([]);
+  const [accessPointHandoverList, setAccessPointHandoverList] = useState<AccessPointHandoverItem[]>(
+    []
+  );
+  const [publicAddressList, setPublicAddressList] = useState<PublicAddressConfig[]>([]);
+  const [publicAddressHandoverList, setPublicAddressHandoverList] = useState<
+    PublicAddressHandoverItem[]
+  >([]);
+  const [conferenceList, setConferenceList] = useState<ConferenceConfig[]>([]);
+  const [conferenceHandoverList, setConferenceHandoverList] = useState<ConferenceHandoverItem[]>(
+    []
+  );
   const [documentList, setDocumentList] = useState<ProjectDocument[]>([]);
 
   // Modals & Full-Screen Print Views
@@ -112,7 +145,15 @@ export default function App() {
     setAccessControlList(StorageService.getAccessControls(projectId));
     setAccessControlHandoverList(StorageService.getAccessControlHandovers(projectId));
     setFireAlarmList(StorageService.getFireAlarms(projectId));
+    setFireAlarmHandoverList(StorageService.getFireAlarmHandovers(projectId));
     setNetworkSwitchList(StorageService.getNetworkSwitches(projectId));
+    setNetworkHandoverList(StorageService.getNetworkHandovers(projectId));
+    setAccessPointList(StorageService.getAccessPoints(projectId));
+    setAccessPointHandoverList(StorageService.getAccessPointHandovers(projectId));
+    setPublicAddressList(StorageService.getPublicAddresses(projectId));
+    setPublicAddressHandoverList(StorageService.getPublicAddressHandovers(projectId));
+    setConferenceList(StorageService.getConferences(projectId));
+    setConferenceHandoverList(StorageService.getConferenceHandovers(projectId));
     setDocumentList(StorageService.getProjectDocuments(projectId));
   };
 
@@ -163,7 +204,10 @@ export default function App() {
         engineerName: inspector,
         clientName: projectData.clientName ?? existing?.clientName ?? '',
         installationSite: projectData.installationSite ?? existing?.installationSite ?? '',
-        projectCode: projectData.projectCode || existing?.projectCode || `PRJ-${Date.now()}`,
+        projectCode:
+          projectData.projectCode ||
+          existing?.projectCode ||
+          StorageService.generateNextProjectCode(),
         commissioningDate: projectData.commissioningDate || existing?.commissioningDate || today,
         status: projectData.status || existing?.status || 'In Progress',
         createdDate: existing?.createdDate || today,
@@ -187,8 +231,7 @@ export default function App() {
       clientName: projectData.clientName || '',
       installationSite: projectData.installationSite || '',
       projectCode:
-        projectData.projectCode ||
-        `PRJ-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+        projectData.projectCode || StorageService.generateNextProjectCode(),
       commissioningDate: projectData.commissioningDate || today,
       status: projectData.status || 'In Progress',
       notes: projectData.notes || '',
@@ -267,6 +310,12 @@ export default function App() {
           count: networkSwitchList.length,
           icon: Network,
         },
+        {
+          id: 'access_point',
+          label: 'อุปกรณ์ Access Point (Wi-Fi)',
+          count: accessPointList.length,
+          icon: Wifi,
+        },
       ],
     },
     {
@@ -275,12 +324,6 @@ export default function App() {
       iconColor: 'text-teal-500',
       items: [
         { id: 'cctv', label: 'ตั้งค่ากล้อง CCTV', count: cctvList.length, icon: Camera },
-        {
-          id: 'cctv_handover',
-          label: 'ส่งมอบ CCTV (16:9)',
-          count: cctvHandoverList.length,
-          icon: ShieldCheck,
-        },
         { id: 'recorder', label: 'เครื่องบันทึก NVR / DVR', count: recorderList.length, icon: Server },
       ],
     },
@@ -295,13 +338,75 @@ export default function App() {
           count: accessControlList.length,
           icon: KeyRound,
         },
+        { id: 'fire_alarm', label: 'ระบบแจ้งเหตุเพลิงไหม้', count: fireAlarmList.length, icon: Flame },
+      ],
+    },
+    {
+      title: 'ระบบเสียงตามสาย & ชุดประชุม',
+      headingColor: 'text-violet-600/90',
+      iconColor: 'text-violet-500',
+      items: [
+        {
+          id: 'public_address',
+          label: 'ระบบ Public Address (PA)',
+          count: publicAddressList.length,
+          icon: Volume2,
+        },
+        {
+          id: 'conference',
+          label: 'ระบบชุดประชุม (Conference)',
+          count: conferenceList.length,
+          icon: Mic,
+        },
+      ],
+    },
+    {
+      title: 'การส่งมอบงานแต่ละระบบ',
+      headingColor: 'text-emerald-600/90',
+      iconColor: 'text-emerald-500',
+      items: [
+        {
+          id: 'network_handover',
+          label: 'ส่งมอบโครงข่าย & Switch',
+          count: networkHandoverList.length,
+          icon: ShieldCheck,
+        },
+        {
+          id: 'access_point_handover',
+          label: 'ส่งมอบ Access Point (Wi-Fi)',
+          count: accessPointHandoverList.length,
+          icon: ShieldCheck,
+        },
+        {
+          id: 'cctv_handover',
+          label: 'ส่งมอบกล้อง CCTV (16:9)',
+          count: cctvHandoverList.length,
+          icon: ShieldCheck,
+        },
         {
           id: 'access_control_handover',
           label: 'ส่งมอบ Access Control',
           count: accessControlHandoverList.length,
           icon: ShieldCheck,
         },
-        { id: 'fire_alarm', label: 'ระบบแจ้งเหตุเพลิงไหม้', count: fireAlarmList.length, icon: Flame },
+        {
+          id: 'fire_alarm_handover',
+          label: 'ส่งมอบแจ้งเหตุเพลิงไหม้',
+          count: fireAlarmHandoverList.length,
+          icon: ShieldCheck,
+        },
+        {
+          id: 'public_address_handover',
+          label: 'ส่งมอบ Public Address (PA)',
+          count: publicAddressHandoverList.length,
+          icon: ShieldCheck,
+        },
+        {
+          id: 'conference_handover',
+          label: 'ส่งมอบชุดประชุม Conference',
+          count: conferenceHandoverList.length,
+          icon: ShieldCheck,
+        },
       ],
     },
   ];
@@ -533,6 +638,17 @@ export default function App() {
                     recorderList={recorderList}
                     accessControlList={accessControlList}
                     fireAlarmList={fireAlarmList}
+                    networkSwitchCount={networkSwitchList.length}
+                    accessPointList={accessPointList}
+                    publicAddressList={publicAddressList}
+                    conferenceList={conferenceList}
+                    cctvHandoverList={cctvHandoverList}
+                    accessControlHandoverList={accessControlHandoverList}
+                    fireAlarmHandoverList={fireAlarmHandoverList}
+                    networkHandoverList={networkHandoverList}
+                    accessPointHandoverList={accessPointHandoverList}
+                    publicAddressHandoverList={publicAddressHandoverList}
+                    conferenceHandoverList={conferenceHandoverList}
                     documentCount={documentList.length}
                     onNavigateTab={setActiveTab}
                   />
@@ -624,10 +740,74 @@ export default function App() {
                   />
                 )}
 
+                {activeTab === 'fire_alarm_handover' && (
+                  <FireAlarmHandoverTable
+                    projectId={activeProjectId}
+                    handoverList={fireAlarmHandoverList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
                 {activeTab === 'network_switch' && (
                   <NetworkSwitchTable
                     projectId={activeProjectId}
                     switchList={networkSwitchList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
+                {activeTab === 'network_handover' && (
+                  <NetworkHandoverTable
+                    projectId={activeProjectId}
+                    handoverList={networkHandoverList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
+                {activeTab === 'access_point' && (
+                  <AccessPointConfigTable
+                    projectId={activeProjectId}
+                    apList={accessPointList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
+                {activeTab === 'access_point_handover' && (
+                  <AccessPointHandoverTable
+                    projectId={activeProjectId}
+                    handoverList={accessPointHandoverList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
+                {activeTab === 'public_address' && (
+                  <PublicAddressConfigTable
+                    projectId={activeProjectId}
+                    paList={publicAddressList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
+                {activeTab === 'public_address_handover' && (
+                  <PublicAddressHandoverTable
+                    projectId={activeProjectId}
+                    handoverList={publicAddressHandoverList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
+                {activeTab === 'conference' && (
+                  <ConferenceConfigTable
+                    projectId={activeProjectId}
+                    conferenceList={conferenceList}
+                    onRefresh={loadAllData}
+                  />
+                )}
+
+                {activeTab === 'conference_handover' && (
+                  <ConferenceHandoverTable
+                    projectId={activeProjectId}
+                    handoverList={conferenceHandoverList}
                     onRefresh={loadAllData}
                   />
                 )}
