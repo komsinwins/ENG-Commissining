@@ -416,18 +416,18 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-blue-100/90 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_2px_10px_-6px_rgba(37,99,235,0.08)]">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-base font-heading font-bold text-slate-900">
+            <h2 className="text-base font-heading font-semibold text-slate-900">
               ตารางข้อมูลอุปกรณ์สินค้าในโครงการ
             </h2>
-            <span className="text-xs font-mono text-slate-500 tabular-nums">
-              ({filteredItems.length} รายการ)
+            <span className="text-xs font-mono font-medium text-blue-600 tabular-nums">
+              {filteredItems.length} รายการ
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            1.ประเภทอุปกรณ์ · 2.ยี่ห้ออุปกรณ์ · 3.รุ่นอุปกรณ์ · 4.รายละเอียดอุปกรณ์ · 5.ซีเรียลนัมเบอร์ · ตำแหน่งจุดติดตั้ง · 6.รูปก่อนติดตั้ง · 7.รูปหลังติดตั้ง · 8.หมายเลขครุภัณฑ์
+            จัดการรายการอุปกรณ์ รูปภาพก่อน-หลังติดตั้ง ตำแหน่งจุดติดตั้ง และออกรายงาน A4 แนวตั้ง
           </p>
         </div>
 
@@ -436,70 +436,70 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           <button
             type="button"
             onClick={() => setShowAssetNumber(!showAssetNumber)}
-            className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
               showAssetNumber
-                ? 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                ? 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100/80'
+                : 'bg-white text-slate-500 border-slate-200/90 hover:bg-slate-50 hover:text-slate-800'
             }`}
           >
             {showAssetNumber ? (
-              <Eye className="w-3.5 h-3.5 text-indigo-600" />
+              <Eye className="w-3.5 h-3.5 text-violet-600" />
             ) : (
               <EyeOff className="w-3.5 h-3.5 text-slate-400" />
             )}
-            <span>หมายเลขครุภัณฑ์: {showAssetNumber ? 'แสดง' : 'ซ่อน'}</span>
+            <span>เลขครุภัณฑ์: {showAssetNumber ? 'แสดง' : 'ซ่อน'}</span>
           </button>
 
           {/* Manage Selectable Type & Brand Options */}
           <button
             type="button"
             onClick={() => setIsCatalogModalOpen(true)}
-            className="px-3 py-2 rounded-lg text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-medium bg-white hover:bg-indigo-50/70 text-indigo-700 border border-indigo-200/80 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-            <span>จัดการตัวเลือกประเภท / ยี่ห้อ</span>
+            <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500" />
+            <span>จัดการประเภท / ยี่ห้อ</span>
           </button>
 
           {/* Open A4 Portrait Paginated Report */}
           <button
             type="button"
             onClick={() => onOpenA4Report(filteredItems, showAssetNumber)}
-            className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-medium bg-teal-50 hover:bg-teal-100/80 text-teal-800 border border-teal-200/90 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span>ออกรายงาน A4 แนวตั้ง</span>
+            <Printer className="w-3.5 h-3.5 text-teal-600" />
+            <span>รายงาน A4 แนวตั้ง</span>
           </button>
 
           {/* Primary CTA: Add Equipment */}
           <button
             type="button"
             onClick={handleOpenAdd}
-            className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-700 hover:bg-blue-800 text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-xl text-xs font-medium bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm shadow-blue-600/20"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>เพิ่มอุปกรณ์สินค้า</span>
           </button>
         </div>
       </div>
 
       {/* Filter & Utility Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
+      <div className="bg-white border border-blue-100/90 rounded-2xl p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative flex-1 min-w-[210px]">
-            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3.5 top-2.5 text-blue-500/70" />
             <input
               type="text"
-              placeholder="ค้นหาประเภท, ยี่ห้อ, รุ่น, รายละเอียด, ซีเรียล, เลขครุภัณฑ์..."
+              placeholder="ค้นหาประเภท, ยี่ห้อ, รุ่น, ตำแหน่งติดตั้ง, ซีเรียล, เลขครุภัณฑ์..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:border-blue-600 focus:bg-white"
+              className="w-full pl-10 pr-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl focus:outline-hidden focus:border-blue-500 focus:bg-white transition-colors"
             />
           </div>
 
           <select
             value={selectedDeviceType}
             onChange={(e) => setSelectedDeviceType(e.target.value)}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-hidden focus:border-blue-600 cursor-pointer max-w-[220px]"
+            className="px-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl text-slate-700 font-medium focus:outline-hidden focus:border-blue-500 cursor-pointer max-w-[220px]"
           >
             <option value="ALL">ประเภทอุปกรณ์ทั้งหมด</option>
             {filterTypeOptions.map((t) => (
@@ -512,7 +512,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           <select
             value={selectedBrand}
             onChange={(e) => setSelectedBrand(e.target.value)}
-            className="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 font-medium focus:outline-hidden focus:border-blue-600 cursor-pointer max-w-[180px]"
+            className="px-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl text-slate-700 font-medium focus:outline-hidden focus:border-blue-500 cursor-pointer max-w-[180px]"
           >
             <option value="ALL">ยี่ห้อทั้งหมด</option>
             {filterBrandOptions.map((b) => (
@@ -527,62 +527,50 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           <button
             type="button"
             onClick={() => setIsSerialPoolOpen(true)}
-            className="px-3 py-2 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 text-xs font-medium bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Barcode className="w-3.5 h-3.5 text-slate-600" />
+            <Barcode className="w-3.5 h-3.5 text-indigo-500" />
             <span>คลัง S/N ({availableSerialsInPool.length})</span>
           </button>
 
           <button
             type="button"
             onClick={handleExportCSV}
-            className="px-3 py-2 text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 text-xs font-medium bg-white hover:bg-emerald-50/70 text-emerald-700 border border-emerald-200/80 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
             <span>Export CSV</span>
           </button>
         </div>
       </div>
 
-      {/* Main 8-Field Equipment Inventory Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      {/* Main Equipment Inventory Table */}
+      <div className="bg-white border border-blue-100/90 rounded-2xl overflow-hidden shadow-[0_2px_10px_-6px_rgba(37,99,235,0.08)]">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-slate-900 text-slate-100 font-semibold text-[11px]">
-                <th className="py-3 px-2.5 border-r border-slate-700/70 text-center w-10">#</th>
-                <th className="py-3 px-3 border-r border-slate-700/70 min-w-[165px]">
-                  1. ประเภทอุปกรณ์
+              <tr className="bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-teal-50/50 text-slate-700 font-semibold text-[11px] border-b border-blue-100">
+                <th className="py-3.5 px-3 text-center w-10 text-blue-700/80">#</th>
+                <th className="py-3.5 px-3.5 min-w-[165px]">ประเภทอุปกรณ์</th>
+                <th className="py-3.5 px-3.5 min-w-[105px]">ยี่ห้อ</th>
+                <th className="py-3.5 px-3.5 min-w-[125px]">รุ่นอุปกรณ์</th>
+                <th className="py-3.5 px-3.5 min-w-[200px]">รายละเอียดอุปกรณ์</th>
+                <th className="py-3.5 px-3.5 min-w-[140px]">ซีเรียลนัมเบอร์</th>
+                <th className="py-3.5 px-3.5 min-w-[155px]">ตำแหน่งจุดติดตั้ง</th>
+                <th className="py-3.5 px-3 text-center min-w-[116px] text-blue-700">
+                  รูปก่อนติดตั้ง
                 </th>
-                <th className="py-3 px-3 border-r border-slate-700/70 min-w-[105px]">
-                  2. ยี่ห้ออุปกรณ์
-                </th>
-                <th className="py-3 px-3 border-r border-slate-700/70 min-w-[125px]">
-                  3. รุ่นอุปกรณ์
-                </th>
-                <th className="py-3 px-3 border-r border-slate-700/70 min-w-[200px]">
-                  4. รายละเอียดอุปกรณ์
-                </th>
-                <th className="py-3 px-3 border-r border-slate-700/70 min-w-[140px]">
-                  5. หมายเลขซีเรียลนัมเบอร์
-                </th>
-                <th className="py-3 px-3 border-r border-slate-700/70 min-w-[155px]">
-                  ตำแหน่งจุดติดตั้ง
-                </th>
-                <th className="py-3 px-3 border-r border-slate-700/70 text-center min-w-[118px]">
-                  6. รูปก่อนติดตั้ง
-                </th>
-                <th className="py-3 px-3 border-r border-slate-700/70 text-center min-w-[118px]">
-                  7. รูปหลังติดตั้ง
+                <th className="py-3.5 px-3 text-center min-w-[116px] text-emerald-700">
+                  รูปหลังติดตั้ง
                 </th>
                 {showAssetNumber && (
-                  <th className="py-3 px-3 border-r border-slate-700/70 min-w-[138px] bg-indigo-950/70 text-indigo-100">
+                  <th className="py-3.5 px-3.5 min-w-[138px] bg-violet-50/90 text-violet-800">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span>8. หมายเลขครุภัณฑ์</span>
+                      <span>หมายเลขครุภัณฑ์</span>
                       <button
                         type="button"
                         onClick={() => setShowAssetNumber(false)}
-                        className="text-[10px] text-indigo-200 hover:text-white underline cursor-pointer"
+                        className="text-[10px] text-violet-500 hover:text-violet-900 underline cursor-pointer"
                         title="ซ่อนคอลัมน์หมายเลขครุภัณฑ์"
                       >
                         ซ่อน
@@ -590,14 +578,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     </div>
                   </th>
                 )}
-                <th className="py-3 px-3 text-center w-24">จัดการ</th>
+                <th className="py-3.5 px-3 text-center w-24">จัดการ</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-800">
+            <tbody className="divide-y divide-blue-50/80 text-slate-800">
               {filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={totalColsCount} className="py-12 text-center text-slate-400">
-                    <ImageIcon className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                  <td colSpan={totalColsCount} className="py-14 text-center text-slate-400">
+                    <ImageIcon className="w-8 h-8 mx-auto mb-2.5 text-blue-300" />
                     <div className="text-sm font-medium text-slate-600">
                       ไม่พบข้อมูลอุปกรณ์สินค้าในโครงการนี้
                     </div>
@@ -608,68 +596,68 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 </tr>
               ) : (
                 filteredItems.map((item, index) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors align-top">
+                  <tr key={item.id} className="hover:bg-blue-50/35 transition-colors align-top">
                     {/* # */}
-                    <td className="py-3.5 px-2.5 font-mono font-semibold text-slate-400 text-center tabular-nums">
+                    <td className="py-4 px-3 font-mono font-medium text-blue-500/80 text-center tabular-nums">
                       {index + 1}
                     </td>
 
                     {/* 1. ประเภทอุปกรณ์ */}
-                    <td className="py-3.5 px-3">
-                      <div className="font-semibold text-slate-900 leading-snug">
+                    <td className="py-4 px-3.5">
+                      <div className="font-medium text-slate-900 leading-snug">
                         {item.deviceType}
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">{item.systemType}</div>
+                      <div className="text-[11px] text-indigo-500/80 mt-0.5">{item.systemType}</div>
                     </td>
 
                     {/* 2. ยี่ห้ออุปกรณ์ */}
-                    <td className="py-3.5 px-3 font-semibold text-blue-700">
+                    <td className="py-4 px-3.5 font-semibold text-blue-700">
                       {item.brand || '-'}
                     </td>
 
                     {/* 3. รุ่นอุปกรณ์ */}
-                    <td className="py-3.5 px-3 font-mono text-slate-800">
+                    <td className="py-4 px-3.5 font-mono text-slate-700">
                       {item.model || '-'}
                     </td>
 
                     {/* 4. รายละเอียดอุปกรณ์ */}
-                    <td className="py-3.5 px-3 max-w-[240px]">
-                      <div className="text-slate-700 leading-relaxed whitespace-pre-wrap break-words">
+                    <td className="py-4 px-3.5 max-w-[240px]">
+                      <div className="text-slate-600 leading-relaxed whitespace-pre-wrap break-words">
                         {item.details || item.notes || '-'}
                       </div>
                     </td>
 
                     {/* 5. หมายเลขซีเรียลนัมเบอร์ */}
-                    <td className="py-3.5 px-3 font-mono font-semibold text-slate-900">
-                      <span className="bg-slate-50 border border-slate-200 rounded-md px-2 py-1 inline-block text-[11px] break-all">
+                    <td className="py-4 px-3.5 font-mono text-slate-800">
+                      <span className="bg-blue-50/55 border border-blue-100 rounded-lg px-2 py-1 inline-block text-[11px] text-slate-800 break-all">
                         {item.serialNumber || '-'}
                       </span>
                     </td>
 
                     {/* ตำแหน่งจุดติดตั้ง */}
-                    <td className="py-3.5 px-3 max-w-[180px]">
+                    <td className="py-4 px-3.5 max-w-[180px]">
                       {item.location ? (
-                        <div className="flex items-start gap-1.5 text-slate-800 leading-snug">
-                          <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
+                        <div className="flex items-start gap-1.5 text-slate-700 leading-snug">
+                          <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
                           <span className="break-words">{item.location}</span>
                         </div>
                       ) : (
-                        <span className="text-slate-400">-</span>
+                        <span className="text-slate-300">-</span>
                       )}
                     </td>
 
                     {/* 6. รูปอุปกรณ์ก่อนการติดตั้ง */}
-                    <td className="py-3 px-2.5 text-center">
+                    <td className="py-3.5 px-2.5 text-center">
                       {item.beforeImage ? (
                         <div className="inline-flex flex-col items-center gap-1">
                           <img
                             src={item.beforeImage}
                             alt="รูปอุปกรณ์ก่อนการติดตั้ง"
                             onClick={() => setViewingPhotoItem(item)}
-                            className="w-20 h-15 rounded-lg object-cover border border-slate-300 hover:border-blue-600 cursor-pointer transition-colors"
+                            className="w-20 h-15 rounded-xl object-cover border border-blue-200 hover:border-blue-600 cursor-pointer transition-colors"
                             title="คลิกเพื่อดูภาพขนาดใหญ่"
                           />
-                          <label className="text-[10px] text-blue-700 hover:underline cursor-pointer">
+                          <label className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline cursor-pointer">
                             เปลี่ยนรูป
                             <input
                               type="file"
@@ -680,8 +668,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           </label>
                         </div>
                       ) : (
-                        <label className="inline-flex flex-col items-center justify-center w-20 h-15 border border-dashed border-slate-300 hover:border-blue-600 bg-slate-50 hover:bg-blue-50/40 rounded-lg text-[10px] font-medium text-slate-600 hover:text-blue-700 transition-colors cursor-pointer">
-                          <Camera className="w-3.5 h-3.5 mb-0.5" />
+                        <label className="inline-flex flex-col items-center justify-center w-20 h-15 border border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-xl text-[10px] font-medium text-blue-600 hover:text-blue-700 transition-colors cursor-pointer">
+                          <Camera className="w-3.5 h-3.5 mb-0.5 text-blue-500" />
                           <span>+ ก่อนติดตั้ง</span>
                           <input
                             type="file"
@@ -694,14 +682,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     </td>
 
                     {/* 7. รูปอุปกรณ์หลังการติดตั้ง */}
-                    <td className="py-3 px-2.5 text-center">
+                    <td className="py-3.5 px-2.5 text-center">
                       {item.afterImage ? (
                         <div className="inline-flex flex-col items-center gap-1">
                           <img
                             src={item.afterImage}
                             alt="รูปอุปกรณ์หลังการติดตั้ง"
                             onClick={() => setViewingPhotoItem(item)}
-                            className="w-20 h-15 rounded-lg object-cover border border-slate-300 hover:border-emerald-600 cursor-pointer transition-colors"
+                            className="w-20 h-15 rounded-xl object-cover border border-emerald-200 hover:border-emerald-600 cursor-pointer transition-colors"
                             title="คลิกเพื่อดูภาพขนาดใหญ่"
                           />
                           <label className="text-[10px] text-emerald-700 hover:underline cursor-pointer">
@@ -715,8 +703,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           </label>
                         </div>
                       ) : (
-                        <label className="inline-flex flex-col items-center justify-center w-20 h-15 border border-dashed border-slate-300 hover:border-emerald-600 bg-slate-50 hover:bg-emerald-50/40 rounded-lg text-[10px] font-medium text-slate-600 hover:text-emerald-700 transition-colors cursor-pointer">
-                          <Camera className="w-3.5 h-3.5 mb-0.5" />
+                        <label className="inline-flex flex-col items-center justify-center w-20 h-15 border border-dashed border-emerald-200 hover:border-emerald-500 bg-emerald-50/40 hover:bg-emerald-50 rounded-xl text-[10px] font-medium text-emerald-700 transition-colors cursor-pointer">
+                          <Camera className="w-3.5 h-3.5 mb-0.5 text-emerald-500" />
                           <span>+ หลังติดตั้ง</span>
                           <input
                             type="file"
@@ -730,25 +718,25 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
 
                     {/* 8. หมายเลขครุภัณฑ์ (แสดง/ซ่อนได้) */}
                     {showAssetNumber && (
-                      <td className="py-3.5 px-3 font-mono bg-indigo-50/25">
+                      <td className="py-4 px-3.5 font-mono bg-violet-50/30">
                         {item.assetNumber ? (
-                          <span className="text-indigo-900 font-semibold text-[11px] break-all">
+                          <span className="text-violet-800 font-semibold text-[11px] break-all">
                             {item.assetNumber}
                           </span>
                         ) : (
-                          <span className="text-slate-400 text-[11px]">-</span>
+                          <span className="text-slate-300 text-[11px]">-</span>
                         )}
                       </td>
                     )}
 
                     {/* จัดการ */}
-                    <td className="py-3.5 px-2.5 text-center">
+                    <td className="py-4 px-2.5 text-center">
                       {pendingDeleteId === item.id ? (
                         <div className="flex flex-col items-center gap-1">
                           <button
                             type="button"
                             onClick={() => handleConfirmDelete(item)}
-                            className="px-2 py-1 text-[10px] font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded cursor-pointer"
+                            className="px-2.5 py-1 text-[10px] font-medium bg-rose-600 hover:bg-rose-700 text-white rounded-lg cursor-pointer"
                           >
                             ยืนยันลบ
                           </button>
@@ -765,7 +753,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(item)}
-                            className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                            className="p-1.5 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                             title="แก้ไขรายการ"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -773,7 +761,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           <button
                             type="button"
                             onClick={() => setPendingDeleteId(item.id)}
-                            className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                             title="ลบรายการ"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

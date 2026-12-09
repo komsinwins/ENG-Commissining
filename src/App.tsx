@@ -21,6 +21,8 @@ import {
   ArrowLeft,
   Menu,
   X,
+  Plus,
+  LayoutGrid,
 } from 'lucide-react';
 
 import {
@@ -233,16 +235,20 @@ export default function App() {
 
   const sidebarSections: {
     title: string;
+    headingColor: string;
+    iconColor: string;
     items: { id: TabType; label: string; count?: number; icon: React.ElementType }[];
   }[] = [
     {
       title: 'ภาพรวมและเอกสาร',
+      headingColor: 'text-blue-600/90',
+      iconColor: 'text-blue-500',
       items: [
         { id: 'dashboard', label: 'ภาพรวมโครงการ', icon: BarChart3 },
-        { id: 'equipment', label: '1. อุปกรณ์สินค้าโครงการ', count: equipmentList.length, icon: Cpu },
+        { id: 'equipment', label: 'อุปกรณ์สินค้าโครงการ', count: equipmentList.length, icon: Cpu },
         {
           id: 'documents',
-          label: '9. คลังเอกสาร (PDF/Word/Excel)',
+          label: 'คลังเอกสารโครงการ',
           count: documentList.length,
           icon: FolderOpen,
         },
@@ -250,12 +256,14 @@ export default function App() {
     },
     {
       title: 'ระบบโครงข่าย & IP',
+      headingColor: 'text-indigo-600/90',
+      iconColor: 'text-indigo-500',
       items: [
-        { id: 'vlan', label: '2. ช่วง IP & VLAN', count: vlanList.length, icon: Network },
-        { id: 'ip', label: '3. ตาราง IP Address', count: ipSettingList.length, icon: Globe },
+        { id: 'vlan', label: 'ช่วง IP & VLAN', count: vlanList.length, icon: Network },
+        { id: 'ip', label: 'ตาราง IP Address', count: ipSettingList.length, icon: Globe },
         {
           id: 'network_switch',
-          label: '8. Network Switch',
+          label: 'สวิตช์เครือข่าย Switch',
           count: networkSwitchList.length,
           icon: Network,
         },
@@ -263,33 +271,37 @@ export default function App() {
     },
     {
       title: 'ระบบกล้อง CCTV',
+      headingColor: 'text-teal-600/90',
+      iconColor: 'text-teal-500',
       items: [
-        { id: 'cctv', label: '4. กล้อง CCTV', count: cctvList.length, icon: Camera },
+        { id: 'cctv', label: 'ตั้งค่ากล้อง CCTV', count: cctvList.length, icon: Camera },
         {
           id: 'cctv_handover',
-          label: '4.1 ส่งมอบ CCTV (16:9)',
+          label: 'ส่งมอบ CCTV (16:9)',
           count: cctvHandoverList.length,
           icon: ShieldCheck,
         },
-        { id: 'recorder', label: '5. เครื่องบันทึก NVR/DVR', count: recorderList.length, icon: Server },
+        { id: 'recorder', label: 'เครื่องบันทึก NVR / DVR', count: recorderList.length, icon: Server },
       ],
     },
     {
       title: 'ความปลอดภัย & อัคคีภัย',
+      headingColor: 'text-amber-600/90',
+      iconColor: 'text-amber-500',
       items: [
         {
           id: 'access_control',
-          label: '6. Access Control',
+          label: 'ระบบ Access Control',
           count: accessControlList.length,
           icon: KeyRound,
         },
         {
           id: 'access_control_handover',
-          label: '6.1 ส่งมอบ Access Control',
+          label: 'ส่งมอบ Access Control',
           count: accessControlHandoverList.length,
           icon: ShieldCheck,
         },
-        { id: 'fire_alarm', label: '7. Fire Alarm', count: fireAlarmList.length, icon: Flame },
+        { id: 'fire_alarm', label: 'ระบบแจ้งเหตุเพลิงไหม้', count: fireAlarmList.length, icon: Flame },
       ],
     },
   ];
@@ -324,17 +336,14 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-blue-700 selection:text-white">
-      {/* Top Bar (Strict 3-Zone Contract) */}
+    <div className="min-h-screen bg-[#f4f7fc] bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.08),_transparent_52%)] text-slate-900 flex flex-col font-sans selection:bg-blue-600 selection:text-white pb-16">
+      {/* Top Bar */}
       <Header
         onGoHome={() => {
           setViewMode('projects');
           setIsMobileSidebarOpen(false);
         }}
-        onOpenCreateProject={() => {
-          setEditingProject(null);
-          setIsProjectModalOpen(true);
-        }}
+        activeProjectName={viewMode === 'workspace' ? activeProject?.projectName : undefined}
       />
 
       {/* Main Content Area */}
@@ -354,13 +363,13 @@ export default function App() {
         </main>
       ) : (
         /* STAGE 2: PROJECT WORKSPACE (Sidebar + Contextual Content) */
-        <div className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col lg:flex-row gap-6">
+        <div className="flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col lg:flex-row gap-7">
           {/* Mobile Workspace Menu Toggle */}
-          <div className="lg:hidden flex items-center justify-between bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+          <div className="lg:hidden flex items-center justify-between bg-white border border-blue-100 rounded-2xl px-4 py-3">
             <button
               type="button"
               onClick={() => setViewMode('projects')}
-              className="text-xs font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 cursor-pointer"
+              className="text-xs font-medium text-blue-600 hover:text-blue-800 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>หน้ารวมโครงการ</span>
@@ -368,39 +377,39 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
             >
               {isMobileSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
               <span>เมนูระบบงาน</span>
             </button>
           </div>
 
-          {/* Left Sidebar Navigation (260px on Desktop) */}
+          {/* Left Sidebar Navigation (264px on Desktop) */}
           <aside
             className={`${
               isMobileSidebarOpen ? 'block' : 'hidden'
-            } lg:block w-full lg:w-[260px] shrink-0`}
+            } lg:block w-full lg:w-[264px] shrink-0`}
           >
-            <div className="bg-white border border-slate-200 rounded-xl p-4 lg:sticky lg:top-22 space-y-5">
+            <div className="bg-white border border-blue-100/90 rounded-2xl p-4 lg:sticky lg:top-22 space-y-5 shadow-[0_2px_10px_-6px_rgba(37,99,235,0.1)]">
               {/* Back to Projects & Switcher */}
-              <div className="space-y-2.5 pb-4 border-b border-slate-100">
+              <div className="space-y-3 pb-4 border-b border-blue-50">
                 <button
                   type="button"
                   onClick={() => setViewMode('projects')}
-                  className="w-full text-left text-xs font-medium text-slate-600 hover:text-blue-700 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="w-full text-left text-xs font-medium text-blue-600 hover:text-blue-800 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>กลับหน้ารวมโครงการทั้งหมด</span>
+                  <span>กลับหน้ารวมโครงการ</span>
                 </button>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                    สลับโครงการที่กำลังทำงาน
+                  <label className="block text-[11px] font-medium text-slate-400 mb-1.5">
+                    โครงการที่กำลังทำงาน
                   </label>
                   <select
                     value={activeProject.id}
                     onChange={(e) => handleOpenProject(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:border-blue-600 focus:outline-hidden cursor-pointer truncate"
+                    className="w-full px-3 py-2 text-xs font-medium text-slate-900 bg-blue-50/45 border border-blue-100 rounded-xl focus:border-blue-500 focus:outline-hidden cursor-pointer truncate"
                   >
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -414,8 +423,8 @@ export default function App() {
               {/* Grouped Navigation Links */}
               <nav className="space-y-4">
                 {sidebarSections.map((section) => (
-                  <div key={section.title} className="space-y-1">
-                    <div className="px-2 text-[11px] font-semibold text-slate-400">
+                  <div key={section.title} className="space-y-0.5">
+                    <div className={`px-3 pb-1 text-[11px] font-semibold ${section.headingColor}`}>
                       {section.title}
                     </div>
                     {section.items.map((item) => {
@@ -429,16 +438,16 @@ export default function App() {
                             setActiveTab(item.id);
                             setIsMobileSidebarOpen(false);
                           }}
-                          className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between gap-2 transition-all cursor-pointer ${
                             isActive
-                              ? 'bg-blue-700 text-white'
-                              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                              ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-blue-600/20'
+                              : 'text-slate-600 hover:bg-blue-50/60 hover:text-slate-900'
                           }`}
                         >
-                          <span className="flex items-center gap-2 min-w-0">
+                          <span className="flex items-center gap-2.5 min-w-0">
                             <Icon
                               className={`w-3.5 h-3.5 shrink-0 ${
-                                isActive ? 'text-white' : 'text-slate-400'
+                                isActive ? 'text-white' : section.iconColor
                               }`}
                             />
                             <span className="truncate">{item.label}</span>
@@ -460,32 +469,32 @@ export default function App() {
               </nav>
 
               {/* Engineering Utilities */}
-              <div className="pt-4 border-t border-slate-100 space-y-1">
-                <div className="px-2 text-[11px] font-semibold text-slate-400 mb-1">
-                  เครื่องมือวิศวกร
+              <div className="pt-4 border-t border-blue-50 space-y-0.5">
+                <div className="px-3 pb-1 text-[11px] font-semibold text-violet-600/90">
+                  เครื่องมือช่วยงาน
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsBatchIpOpen(true)}
-                  className="w-full px-2.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-violet-50/60 hover:text-slate-900 flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
-                  <Network className="w-3.5 h-3.5 text-slate-400" />
+                  <Network className="w-3.5 h-3.5 text-violet-500" />
                   <span>สร้างช่วง IP อัตโนมัติ</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsStorageCalcOpen(true)}
-                  className="w-full px-2.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-violet-50/60 hover:text-slate-900 flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
-                  <Calculator className="w-3.5 h-3.5 text-slate-400" />
+                  <Calculator className="w-3.5 h-3.5 text-teal-500" />
                   <span>คำนวณความจุ HDD CCTV</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsPrintReportView(true)}
-                  className="w-full px-2.5 py-2 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-violet-50/60 hover:text-slate-900 flex items-center gap-2.5 transition-colors cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5 text-slate-400" />
+                  <Printer className="w-3.5 h-3.5 text-blue-500" />
                   <span>พิมพ์รายงานส่งมอบ</span>
                 </button>
               </div>
@@ -652,12 +661,46 @@ export default function App() {
       />
 
       {/* Quiet Footer */}
-      <footer className="bg-white border-t border-slate-200 py-4 mt-auto text-xs text-slate-500">
+      <footer className="bg-white/70 border-t border-blue-100/70 py-5 mt-auto text-xs text-slate-400">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span className="font-medium text-slate-700">COMMISSIONING APP</span>
+          <span className="font-heading font-semibold text-slate-600">Commissioning</span>
           <span>ระบบบริหารโครงการ ตั้งค่า และตรวจสอบส่งมอบงานวิศวกรรม</span>
         </div>
       </footer>
+
+      {/* Bottom Dock Bar: โครงการทั้งหมด & สร้างโครงการใหม่ */}
+      <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-blue-100/90 shadow-[0_-4px_20px_-8px_rgba(37,99,235,0.12)]">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('projects');
+              setIsMobileSidebarOpen(false);
+            }}
+            className={`px-4 py-2 rounded-xl text-xs font-medium transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              viewMode === 'projects'
+                ? 'bg-blue-50 text-blue-700 border border-blue-200/80'
+                : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50/60'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+            <span>โครงการทั้งหมด</span>
+            <span className="font-mono text-[11px] tabular-nums opacity-80">({projects.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingProject(null);
+              setIsProjectModalOpen(true);
+            }}
+            className="px-4 py-2 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-sm shadow-blue-600/20"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>สร้างโครงการใหม่</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

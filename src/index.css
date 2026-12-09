@@ -4,14 +4,17 @@
   body {
     font-family: 'Prompt', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     color: #0f172a;
-    background-color: #f8fafc;
-    line-height: 1.6;
-    letter-spacing: -0.005em;
+    background-color: #f4f7fc;
+    line-height: 1.65;
+    letter-spacing: -0.006em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, h4, h5, h6, .font-heading {
     font-family: 'Plus Jakarta Sans', 'Prompt', sans-serif;
     text-wrap: balance;
+    letter-spacing: -0.02em;
   }
 
   .tabular-nums {
@@ -28,11 +31,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(99, 102, 241, 0.25);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.6);
+  background: rgba(79, 70, 229, 0.48);
 }
 
 /* A4 Portrait Paginated Report Styles */

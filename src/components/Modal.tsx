@@ -53,32 +53,37 @@ export const Modal: React.FC<ModalProps> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-slate-900/60 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200 pointer-events-auto"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-slate-950/35 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200 pointer-events-auto"
       onClick={onClose}
       style={{ isolation: 'isolate' }}
     >
       <div
-        className={`relative w-full ${maxWidthClass} m-auto bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] shrink-0 pointer-events-auto`}
+        className={`relative w-full ${maxWidthClass} m-auto bg-white rounded-2xl shadow-[0_24px_60px_-15px_rgba(30,58,138,0.2)] ring-1 ring-blue-900/10 overflow-hidden flex flex-col max-h-[90vh] shrink-0 pointer-events-auto`}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="h-[3px] w-full bg-gradient-to-r from-blue-600 via-indigo-500 to-teal-500 shrink-0" />
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800/80 bg-slate-900 text-white">
-          <div>
-            <h3 className="text-base font-heading font-bold text-slate-100 tracking-tight">{title}</h3>
-            {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+        <div className="flex items-start justify-between gap-4 px-6 sm:px-7 py-5 border-b border-blue-100/70 bg-gradient-to-r from-blue-50/45 via-white to-indigo-50/35">
+          <div className="min-w-0">
+            <h3 className="text-base font-heading font-semibold text-slate-900 tracking-tight">
+              {title}
+            </h3>
+            {subtitle && (
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">{subtitle}</p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 -mr-1 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer shrink-0"
             title="ปิดหน้าต่าง"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto flex-1 text-slate-700">{children}</div>
+        <div className="px-6 sm:px-7 py-6 overflow-y-auto flex-1 text-slate-700">{children}</div>
       </div>
     </div>
   );

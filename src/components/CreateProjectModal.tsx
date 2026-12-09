@@ -147,8 +147,8 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
 
         {/* 1. ชื่อโครงการ */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            1. ชื่อโครงการ <span className="text-rose-600">*</span>
+          <label className="block text-xs font-medium text-slate-700 mb-1.5">
+            1. ชื่อโครงการ <span className="text-rose-500">*</span>
           </label>
           <input
             type="text"
@@ -160,14 +160,14 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
               if (errorMessage) setErrorMessage('');
             }}
             placeholder="เช่น โครงการติดตั้งระบบรักษาความปลอดภัย อาคารสำนักงาน A"
-            className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:outline-hidden transition-colors"
+            className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:outline-hidden transition-all"
           />
         </div>
 
         {/* 2. ระบบที่ติดตั้ง */}
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-2">
-            2. ระบบที่ติดตั้ง <span className="text-rose-600">*</span>
+          <label className="block text-xs font-medium text-slate-700 mb-2">
+            2. ระบบที่ติดตั้ง <span className="text-rose-500">*</span>
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {AVAILABLE_INSTALLED_SYSTEMS.map((sys) => {
@@ -177,14 +177,14 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                   key={sys}
                   type="button"
                   onClick={() => toggleSystem(sys)}
-                  className={`px-3 py-2 rounded-lg text-xs font-medium border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                  className={`px-3 py-2 rounded-xl text-xs font-medium border text-left flex items-center justify-between gap-2 transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-blue-50 border-blue-600 text-blue-900'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      ? 'bg-blue-600 border-blue-600 text-white shadow-xs shadow-blue-600/20'
+                      : 'bg-white border-slate-200 text-slate-700 hover:border-blue-300 hover:bg-blue-50/40'
                   }`}
                 >
                   <span className="truncate">{sys}</span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" />}
+                  {isSelected && <Check className="w-3.5 h-3.5 text-white shrink-0" />}
                 </button>
               );
             })}
@@ -192,11 +192,11 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
 
           {/* Custom Systems */}
           {customAddedSystems.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 mt-2">
+            <div className="flex flex-wrap items-center gap-2 mt-2.5">
               {customAddedSystems.map((sys) => (
                 <span
                   key={sys}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 border border-slate-200 rounded-md text-xs text-slate-800"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 border border-slate-200/80 rounded-lg text-xs text-slate-800"
                 >
                   {sys}
                   <button
@@ -224,12 +224,12 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 }
               }}
               placeholder="เพิ่มระบบอื่นเพิ่มเติม (เช่น Barrier Gate, Intercom, Wi-Fi)"
-              className="flex-1 px-3 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-lg focus:border-blue-600 focus:outline-hidden"
+              className="flex-1 px-3.5 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-slate-900 focus:outline-hidden transition-colors"
             />
             <button
               type="button"
               onClick={handleAddCustomSystem}
-              className="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
+              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200/80 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
               เพิ่มระบบ
@@ -240,8 +240,8 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
         {/* 3. ชื่อโปรเจ็คเมเนเจอร์ & 4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              3. ชื่อโปรเจ็คเมเนเจอร์ <span className="text-rose-600">*</span>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              3. ชื่อโปรเจ็คเมเนเจอร์ <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
@@ -252,13 +252,13 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 if (errorMessage) setErrorMessage('');
               }}
               placeholder="เช่น คุณกิตติพงษ์ รุ่งเรือง"
-              className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:outline-hidden transition-colors"
+              className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:outline-hidden transition-all"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ <span className="text-rose-600">*</span>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              4. ชื่อผู้ตรวจสอบและตั้งค่าระบบ <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
@@ -269,14 +269,14 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 if (errorMessage) setErrorMessage('');
               }}
               placeholder="เช่น วิศวกรสมชาย สายฟ้า"
-              className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 focus:outline-hidden transition-colors"
+              className="w-full px-3.5 py-2.5 text-sm bg-white text-slate-900 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 focus:outline-hidden transition-all"
             />
           </div>
         </div>
 
         {/* Supporting Project Metadata */}
-        <div className="pt-4 border-t border-slate-200 space-y-4">
-          <div className="text-xs font-semibold text-slate-500">
+        <div className="pt-4 border-t border-slate-100 space-y-4">
+          <div className="text-xs font-medium text-slate-400">
             ข้อมูลประกอบเพิ่มเติม (ไม่บังคับ)
           </div>
 
@@ -287,7 +287,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setProjectCode(generateProjectCode())}
-                  className="text-[11px] text-blue-700 hover:underline cursor-pointer"
+                  className="text-[11px] text-slate-500 hover:text-slate-900 underline cursor-pointer"
                 >
                   สุ่มใหม่
                 </button>
@@ -296,7 +296,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 type="text"
                 value={projectCode}
                 onChange={(e) => setProjectCode(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-white text-slate-900 border border-slate-200 rounded-lg focus:border-blue-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-xs font-mono bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-slate-900 focus:outline-hidden"
               />
             </div>
 
@@ -308,7 +308,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 type="date"
                 value={commissioningDate}
                 onChange={(e) => setCommissioningDate(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-white text-slate-900 border border-slate-200 rounded-lg focus:border-blue-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-xs font-mono bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-slate-900 focus:outline-hidden"
               />
             </div>
 
@@ -317,7 +317,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as Project['status'])}
-                className="w-full px-3 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-lg focus:border-blue-600 focus:outline-hidden cursor-pointer"
+                className="w-full px-3 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-slate-900 focus:outline-hidden cursor-pointer"
               >
                 <option value="Draft">แบบร่าง (Draft)</option>
                 <option value="In Progress">กำลังดำเนินการ (In Progress)</option>
@@ -337,7 +337,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 value={clientName}
                 onChange={(e) => setClientName(e.target.value)}
                 placeholder="ระบุชื่อบริษัทหรือหน่วยงาน (ถ้ามี)"
-                className="w-full px-3 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-lg focus:border-blue-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-slate-900 focus:outline-hidden"
               />
             </div>
 
@@ -348,26 +348,26 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                 value={installationSite}
                 onChange={(e) => setInstallationSite(e.target.value)}
                 placeholder="ระบุสถานที่หรืออาคาร (ถ้ามี)"
-                className="w-full px-3 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-lg focus:border-blue-600 focus:outline-hidden"
+                className="w-full px-3 py-2 text-xs bg-white text-slate-900 border border-slate-200 rounded-xl focus:border-slate-900 focus:outline-hidden"
               />
             </div>
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
+        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             ยกเลิก
           </button>
           <button
             type="submit"
-            className="px-5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-5 py-2.5 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm shadow-blue-600/20"
           >
-            <FolderPlus className="w-4 h-4" />
+            <FolderPlus className="w-3.5 h-3.5" />
             {editingProject ? 'บันทึกการแก้ไขโครงการ' : 'สร้างและเปิดโครงการ'}
           </button>
         </div>
