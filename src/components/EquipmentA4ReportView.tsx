@@ -40,7 +40,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
   const [showPhotos, setShowPhotos] = useState<boolean>(initialShowPhotos);
   const [onlyItemsWithPhotos, setOnlyItemsWithPhotos] = useState<boolean>(false);
   const [tableItemsPerPage, setTableItemsPerPage] = useState<number>(10);
-  const [photoItemsPerPage, setPhotoItemsPerPage] = useState<number>(3);
+  const [photoItemsPerPage, setPhotoItemsPerPage] = useState<number>(5);
   const [imageFit, setImageFit] = useState<ImageFitMode>('contain');
   const [showAssetNumber, setShowAssetNumber] = useState<boolean>(initialShowAssetNumber);
   const [includeSignatures, setIncludeSignatures] = useState<boolean>(true);
@@ -118,12 +118,12 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     [equipmentList]
   );
 
-  // Live millimeter dimension readout for separate A4 Portrait photo cards (approx. 88mm wide each)
+  // Live millimeter dimension readout for separate A4 Portrait photo cards (approx. 91mm wide each)
   const imageDimensionHint = useMemo(() => {
-    const baseHMap: Record<number, number> = { 1: 150, 2: 88, 3: 56, 4: 38 };
-    const baseH = baseHMap[photoItemsPerPage] ?? 56;
-    const hMm = Math.round(Math.min(180, Math.max(24, (baseH * imageScale) / 100)));
-    return `88×${hMm} มม.`;
+    const baseHMap: Record<number, number> = { 1: 165, 2: 96, 3: 65, 4: 49, 5: 39 };
+    const baseH = baseHMap[photoItemsPerPage] ?? 39;
+    const hMm = Math.round(Math.min(185, Math.max(24, (baseH * imageScale) / 100)));
+    return `91×${hMm} มม.`;
   }, [photoItemsPerPage, imageScale]);
 
   const handlePrint = () => {
@@ -248,7 +248,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-slate-600 whitespace-nowrap">จำนวนรูป / หน้า:</span>
                   <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-                    {[1, 2, 3, 4].map((count) => (
+                    {[1, 2, 3, 4, 5].map((count) => (
                       <button
                         key={count}
                         type="button"
@@ -259,7 +259,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        {count} {count === 3 ? '(แนะนำ)' : ''}
+                        {count} {count === 5 ? '(แนะนำ)' : ''}
                       </button>
                     ))}
                   </div>
@@ -573,34 +573,23 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                 className="a4-portrait-sheet mx-auto bg-white shadow-md border border-slate-300 flex flex-col justify-between print:shadow-none print:border-none"
               >
                 <div className="flex-1 flex flex-col">
-                  {/* Photo Section Header */}
+                  {/* Photo Section Header (No section numbering prefix) */}
                   {isFirstPhotoPage ? (
-                    <header className="mb-3 pb-2 border-b-2 border-slate-900 flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-1.5 text-slate-900 font-heading font-bold text-[15px] leading-tight">
-                          <Camera className="w-4 h-4 text-blue-700 print:text-slate-900 shrink-0" />
-                          <span>
-                            ส่วนที่ 2: เอกสารภาพถ่ายอุปกรณ์ (6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง)
-                          </span>
-                        </div>
-                        <p className="text-[10px] text-slate-600 mt-0.5">
-                          อ้างอิงตามลำดับรายการ, หมายเลขซีเรียลนัมเบอร์ (S/N) และหมายเลขครุภัณฑ์ · โครงการ {project.projectName}
-                        </p>
+                    <header className="mb-2 pb-1.5 border-b-2 border-slate-900 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5 text-slate-900 font-heading font-bold text-[13px] leading-tight">
+                        <Camera className="w-4 h-4 text-blue-700 print:text-slate-900 shrink-0" />
+                        <span>
+                          ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
+                        </span>
                       </div>
-                      <div className="text-right text-[10px] shrink-0">
-                        <div className="font-mono font-bold text-slate-900 text-[11px]">
-                          {project.projectCode}
-                        </div>
-                        <div className="text-slate-600 tabular-nums mt-0.5">
-                          แสดง {photoEntries.length} รายการ · หน้า {currentPageNumber}/{totalPages}
-                        </div>
+                      <div className="font-mono text-[10px] text-slate-600 shrink-0 tabular-nums">
+                        {project.projectCode} · หน้า {currentPageNumber}/{totalPages}
                       </div>
                     </header>
                   ) : (
-                    <header className="mb-2.5 pb-1.5 border-b border-slate-900 flex items-center justify-between text-[10.5px]">
+                    <header className="mb-2 pb-1.5 border-b border-slate-900 flex items-center justify-between text-[10.5px]">
                       <div className="font-bold text-slate-900 truncate pr-4">
-                        ส่วนที่ 2: 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง (อ้างอิง S/N และเลขครุภัณฑ์) —{' '}
-                        <span className="font-normal text-slate-700">{project.projectName}</span>
+                        ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
                       </div>
                       <div className="font-mono text-slate-600 shrink-0 tabular-nums">
                         {project.projectCode} · หน้า {currentPageNumber}/{totalPages}
@@ -608,101 +597,88 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                     </header>
                   )}
 
-                  {/* Photo Reference Cards */}
+                  {/* Photo Reference Cards (5 per page by default, no deviceType, no number prefixes) */}
                   {pageEntries.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-lg py-16 text-slate-400 text-xs">
                       <ImageIcon className="w-8 h-8 mb-2 opacity-40" />
                       <span>ไม่พบรายการอุปกรณ์ที่มีรูปถ่ายก่อนหรือหลังติดตั้ง</span>
                     </div>
                   ) : (
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-1.5">
                       {pageEntries.map(({ item, itemNumber }) => (
                         <div
                           key={`photo-card-${item.id}`}
                           className="border border-slate-400 rounded-md overflow-hidden bg-white break-inside-avoid"
                         >
-                          {/* Reference Bar: Item #, Serial Number, Asset Number */}
-                          <div className="bg-slate-100 print:bg-slate-100 border-b border-slate-300 px-2.5 py-1.5">
-                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[10px]">
-                              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                                <span className="font-mono font-bold text-slate-900 tabular-nums">
-                                  ลำดับที่ #{itemNumber}
-                                </span>
+                          {/* Compact 1-line Reference Bar: Item #, Serial Number, Optional Asset Number */}
+                          <div className="bg-slate-100 print:bg-slate-100 border-b border-slate-300 px-2.5 py-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10px]">
+                            <span className="font-mono font-bold text-slate-900 tabular-nums">
+                              ลำดับที่ #{itemNumber}
+                            </span>
+                            <span className="text-slate-300" aria-hidden="true">|</span>
+                            <span>
+                              <span className="font-semibold text-slate-600">ซีเรียลนัมเบอร์ (S/N): </span>
+                              <span className="font-mono font-bold text-slate-950 break-all">
+                                {item.serialNumber || '-'}
+                              </span>
+                            </span>
+                            {item.assetNumber?.trim() && (
+                              <>
                                 <span className="text-slate-300" aria-hidden="true">|</span>
                                 <span>
-                                  <span className="font-semibold text-slate-600">5. ซีเรียลนัมเบอร์ (S/N): </span>
-                                  <span className="font-mono font-bold text-slate-950 break-all">
-                                    {item.serialNumber || '-'}
+                                  <span className="font-semibold text-indigo-700 print:text-slate-700">
+                                    หมายเลขครุภัณฑ์:{' '}
+                                  </span>
+                                  <span className="font-mono font-bold text-indigo-950 print:text-slate-950 break-all">
+                                    {item.assetNumber.trim()}
                                   </span>
                                 </span>
-                                {item.assetNumber?.trim() && (
-                                  <>
-                                    <span className="text-slate-300" aria-hidden="true">|</span>
-                                    <span>
-                                      <span className="font-semibold text-indigo-700 print:text-slate-700">
-                                        8. หมายเลขครุภัณฑ์:{' '}
-                                      </span>
-                                      <span className="font-mono font-bold text-indigo-950 print:text-slate-950 break-all">
-                                        {item.assetNumber.trim()}
-                                      </span>
-                                    </span>
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                            <div className="text-[9px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-2">
-                              <span className="font-semibold text-slate-800">{item.deviceType || '-'}</span>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                {[item.brand, item.model].filter(Boolean).join(' ') || '-'}
-                              </span>
-                              <span aria-hidden="true">·</span>
-                              <span>จุดติดตั้ง: {item.location || '-'}</span>
-                            </div>
+                              </>
+                            )}
                           </div>
 
-                          {/* Side-by-Side 6. Before & 7. After Photos */}
+                          {/* Side-by-Side Enlarged Before & After Photos */}
                           <div className="grid grid-cols-2 divide-x divide-slate-300">
-                            {/* 6. รูปก่อนติดตั้ง */}
-                            <div className="p-2 flex flex-col">
-                              <div className="text-[9.5px] font-bold text-blue-900 print:text-slate-900 mb-1 text-center">
-                                6. รูปอุปกรณ์ก่อนติดตั้ง (Before Installation)
+                            {/* รูปก่อนติดตั้ง */}
+                            <div className="p-1 flex flex-col">
+                              <div className="text-[9px] font-bold text-blue-900 print:text-slate-900 mb-0.5 text-center leading-tight">
+                                รูปก่อนติดตั้ง (PRE-INSTALLATION)
                               </div>
                               {item.beforeImage ? (
-                                <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded overflow-hidden flex items-center justify-center">
+                                <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded-xs overflow-hidden flex items-center justify-center">
                                   <img
                                     src={item.beforeImage}
-                                    alt={`ก่อนติดตั้ง S/N ${item.serialNumber || itemNumber}`}
+                                    alt={`รูปก่อนติดตั้ง S/N ${item.serialNumber || itemNumber}`}
                                     className={`w-full h-full ${
                                       imageFit === 'cover' ? 'object-cover' : 'object-contain'
                                     }`}
                                   />
                                 </div>
                               ) : (
-                                <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded flex flex-col items-center justify-center text-slate-400 text-[9px]">
+                                <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded-xs flex flex-col items-center justify-center text-slate-400 text-[9px]">
                                   <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
                                   <span>ไม่มีภาพก่อนติดตั้ง</span>
                                 </div>
                               )}
                             </div>
 
-                            {/* 7. รูปหลังติดตั้ง */}
-                            <div className="p-2 flex flex-col">
-                              <div className="text-[9.5px] font-bold text-emerald-800 print:text-slate-900 mb-1 text-center">
-                                7. รูปอุปกรณ์หลังติดตั้ง (After Installation)
+                            {/* รูปหลังติดตั้ง */}
+                            <div className="p-1 flex flex-col">
+                              <div className="text-[9px] font-bold text-emerald-800 print:text-slate-900 mb-0.5 text-center leading-tight">
+                                รูปหลังติดตั้ง (POST-INSTALLATION)
                               </div>
                               {item.afterImage ? (
-                                <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded overflow-hidden flex items-center justify-center">
+                                <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded-xs overflow-hidden flex items-center justify-center">
                                   <img
                                     src={item.afterImage}
-                                    alt={`หลังติดตั้ง S/N ${item.serialNumber || itemNumber}`}
+                                    alt={`รูปหลังติดตั้ง S/N ${item.serialNumber || itemNumber}`}
                                     className={`w-full h-full ${
                                       imageFit === 'cover' ? 'object-cover' : 'object-contain'
                                     }`}
                                   />
                                 </div>
                               ) : (
-                                <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded flex flex-col items-center justify-center text-slate-400 text-[9px]">
+                                <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded-xs flex flex-col items-center justify-center text-slate-400 text-[9px]">
                                   <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
                                   <span>ไม่มีภาพหลังติดตั้ง</span>
                                 </div>

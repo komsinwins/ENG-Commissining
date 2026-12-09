@@ -111,14 +111,15 @@
 .report-scalable .text-\[11\.5px\] { font-size: calc(11.5px * var(--report-font-scale)); }
 .report-scalable .text-\[15px\] { font-size: calc(15px * var(--report-font-scale)); }
 
-/* A4 Portrait separate photo page base height calibrated by photo cards per page */
-.report-scalable[data-photo-items-per-page="1"] { --a4-sep-photo-h: 150mm; }
-.report-scalable[data-photo-items-per-page="2"] { --a4-sep-photo-h: 88mm; }
-.report-scalable[data-photo-items-per-page="3"] { --a4-sep-photo-h: 56mm; }
-.report-scalable[data-photo-items-per-page="4"] { --a4-sep-photo-h: 38mm; }
+/* A4 Portrait separate photo page base height calibrated by photo cards per page (enlarged) */
+.report-scalable[data-photo-items-per-page="1"] { --a4-sep-photo-h: 165mm; }
+.report-scalable[data-photo-items-per-page="2"] { --a4-sep-photo-h: 96mm; }
+.report-scalable[data-photo-items-per-page="3"] { --a4-sep-photo-h: 65mm; }
+.report-scalable[data-photo-items-per-page="4"] { --a4-sep-photo-h: 49mm; }
+.report-scalable[data-photo-items-per-page="5"] { --a4-sep-photo-h: 39mm; }
 
 .report-scalable .rpt-a4-sep-photo-box {
-  height: clamp(24mm, calc(var(--a4-sep-photo-h, 56mm) * var(--report-img-scale)), 180mm);
+  height: clamp(24mm, calc(var(--a4-sep-photo-h, 39mm) * var(--report-img-scale)), 185mm);
 }
 
 /* A4 Portrait Equipment Report photo box & balanced column widths (total = 190mm) */
@@ -163,6 +164,11 @@
 
 .report-scalable .rpt-print-annex-img {
   height: clamp(4.5rem, calc(7.5rem * var(--report-img-scale)), 15rem);
+}
+
+/* Enlarged Equipment Photo Evidence Annex height calibrated for 5 items per A4 page */
+.report-scalable .rpt-print-annex-5-img {
+  height: clamp(28mm, calc(41mm * var(--report-img-scale)), 95mm);
 }
 
 /* Table PDF Modal scalable image support (scales any images inside custom table cells or annex blocks) */

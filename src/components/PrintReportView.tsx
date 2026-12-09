@@ -1302,37 +1302,52 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           </div>
         )}
 
-        {/* Section: Separate Equipment Photo Page (6. Before & 7. After Installation referenced by S/N & Asset Number) */}
-        {selectedTables.photosAnnex && equipmentList.length > 0 && (
-          <div className="mb-6 page-break-before">
-            <div className="border-b border-slate-300 pb-1.5 mb-3">
-              <h2 className="text-sm font-bold text-slate-900 uppercase">
-                {sectionCounter++}. ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
-              </h2>
-              <p className="text-[10px] text-slate-600 mt-0.5">
-                แยกแสดง 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง โดยอ้างอิงตามลำดับ, หมายเลขซีเรียลนัมเบอร์ (S/N) และหมายเลขครุภัณฑ์
-              </p>
-            </div>
-            <div className="space-y-3">
-              {equipmentList
-                .map((eq, idx) => ({ eq, itemNumber: idx + 1 }))
-                .filter(({ eq }) =>
-                  onlyItemsWithPhotos ? Boolean(eq.beforeImage || eq.afterImage) : true
-                )
-                .map(({ eq, itemNumber }) => (
-                  <div
-                    key={eq.id}
-                    className="border border-slate-300 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
-                  >
-                    {/* Reference Header: # / Serial Number / Optional Asset Number */}
-                    <div className="bg-slate-100 border-b border-slate-300 px-3 py-1.5">
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10.5px]">
+        {/* Separate Equipment Photo Evidence Annex Pages (5 items per page, no section number, no deviceType) */}
+        {selectedTables.photosAnnex &&
+          equipmentList.length > 0 &&
+          (() => {
+            const photoEntries = equipmentList
+              .map((eq, idx) => ({ eq, itemNumber: idx + 1 }))
+              .filter(({ eq }) =>
+                onlyItemsWithPhotos ? Boolean(eq.beforeImage || eq.afterImage) : true
+              );
+
+            if (photoEntries.length === 0) return null;
+
+            const ITEMS_PER_PHOTO_PAGE = 5;
+            const photoPages: Array<typeof photoEntries> = [];
+            for (let i = 0; i < photoEntries.length; i += ITEMS_PER_PHOTO_PAGE) {
+              photoPages.push(photoEntries.slice(i, i + ITEMS_PER_PHOTO_PAGE));
+            }
+
+            return photoPages.map((pageEntries, pageIdx) => (
+              <div
+                key={`eq-photo-annex-page-${pageIdx}`}
+                className="mb-6 pt-4 border-t-2 border-dashed border-slate-300 print:pt-0 print:border-t-0 page-break-before"
+              >
+                <div className="border-b-2 border-slate-900 pb-1.5 mb-2 flex items-baseline justify-between gap-3">
+                  <h2 className="text-sm font-bold text-slate-900 uppercase">
+                    ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
+                  </h2>
+                  <span className="text-[10px] font-mono text-slate-600 shrink-0 tabular-nums">
+                    หน้าภาพถ่าย {pageIdx + 1} / {photoPages.length}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {pageEntries.map(({ eq, itemNumber }) => (
+                    <div
+                      key={eq.id}
+                      className="border border-slate-400 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
+                    >
+                      {/* Compact 1-line Reference Bar: Item #, Serial Number, Optional Asset Number */}
+                      <div className="bg-slate-100 border-b border-slate-300 px-3 py-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10.5px]">
                         <span className="font-mono font-bold text-slate-900 tabular-nums">
                           ลำดับที่ #{itemNumber}
                         </span>
                         <span className="text-slate-300" aria-hidden="true">|</span>
                         <span>
-                          <span className="font-semibold text-slate-600">5. ซีเรียลนัมเบอร์ (S/N): </span>
+                          <span className="font-semibold text-slate-600">ซีเรียลนัมเบอร์ (S/N): </span>
                           <span className="font-mono font-bold text-slate-950">
                             {eq.serialNumber || '-'}
                           </span>
@@ -1342,7 +1357,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             <span className="text-slate-300" aria-hidden="true">|</span>
                             <span>
                               <span className="font-semibold text-indigo-700 print:text-slate-700">
-                                8. หมายเลขครุภัณฑ์:{' '}
+                                หมายเลขครุภัณฑ์:{' '}
                               </span>
                               <span className="font-mono font-bold text-indigo-950 print:text-slate-950">
                                 {eq.assetNumber.trim()}
@@ -1351,55 +1366,48 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                           </>
                         )}
                       </div>
-                      <div className="text-[9.5px] text-slate-600 mt-0.5">
-                        <span className="font-semibold text-slate-800">{eq.deviceType || '-'}</span>
-                        {' · '}
-                        <span>{[eq.brand, eq.model].filter(Boolean).join(' ') || '-'}</span>
-                        {' · '}
-                        <span>จุดติดตั้ง: {eq.location || '-'}</span>
-                      </div>
-                    </div>
 
-                    {/* Side-by-side 6. Before & 7. After Installation Photos */}
-                    <div className="grid grid-cols-2 divide-x divide-slate-200 text-center text-[9.5px]">
-                      <div className="p-2">
-                        <span className="block font-bold text-blue-800 print:text-slate-900 mb-1">
-                          6. รูปก่อนติดตั้ง (PRE-INSTALLATION)
-                        </span>
-                        {eq.beforeImage ? (
-                          <img
-                            src={eq.beforeImage}
-                            alt={`6. รูปก่อนติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
-                            className="w-full rpt-print-annex-img object-contain border border-blue-200 bg-slate-50 rounded-xs"
-                          />
-                        ) : (
-                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
-                            ไม่มีรูปก่อนติดตั้ง
-                          </div>
-                        )}
-                      </div>
-                      <div className="p-2">
-                        <span className="block font-bold text-emerald-800 print:text-slate-900 mb-1">
-                          7. รูปหลังติดตั้ง (POST-INSTALLATION)
-                        </span>
-                        {eq.afterImage ? (
-                          <img
-                            src={eq.afterImage}
-                            alt={`7. รูปหลังติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
-                            className="w-full rpt-print-annex-img object-contain border border-emerald-200 bg-slate-50 rounded-xs"
-                          />
-                        ) : (
-                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
-                            ไม่มีรูปหลังติดตั้ง
-                          </div>
-                        )}
+                      {/* Side-by-side Enlarged Before & After Installation Photos */}
+                      <div className="grid grid-cols-2 divide-x divide-slate-300 text-center text-[9.5px]">
+                        <div className="p-1.5">
+                          <span className="block font-bold text-blue-800 print:text-slate-900 mb-0.5 leading-tight">
+                            รูปก่อนติดตั้ง (PRE-INSTALLATION)
+                          </span>
+                          {eq.beforeImage ? (
+                            <img
+                              src={eq.beforeImage}
+                              alt={`รูปก่อนติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                              className="w-full rpt-print-annex-5-img object-contain border border-blue-200 bg-slate-50 rounded-xs"
+                            />
+                          ) : (
+                            <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
+                              ไม่มีรูปก่อนติดตั้ง
+                            </div>
+                          )}
+                        </div>
+                        <div className="p-1.5">
+                          <span className="block font-bold text-emerald-800 print:text-slate-900 mb-0.5 leading-tight">
+                            รูปหลังติดตั้ง (POST-INSTALLATION)
+                          </span>
+                          {eq.afterImage ? (
+                            <img
+                              src={eq.afterImage}
+                              alt={`รูปหลังติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                              className="w-full rpt-print-annex-5-img object-contain border border-emerald-200 bg-slate-50 rounded-xs"
+                            />
+                          ) : (
+                            <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
+                              ไม่มีรูปหลังติดตั้ง
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
+                  ))}
+                </div>
+              </div>
+            ));
+          })()}
 
         {/* Official Sign-Off Signature Blocks */}
         {includeSignatures && (
