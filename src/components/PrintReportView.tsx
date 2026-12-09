@@ -81,6 +81,14 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       return true;
     }
   });
+  const [showEquipmentPhotos, setShowEquipmentPhotos] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('commissioning_show_equipment_photos');
+      return saved !== null ? JSON.parse(saved) : true;
+    } catch {
+      return true;
+    }
+  });
   const [isFilterOpen, setIsFilterOpen] = useState(true);
 
   const handlePrint = () => {
@@ -490,6 +498,26 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 />
                 <span>แสดงคอลัมน์หมายเลขครุภัณฑ์ (Asset Number)</span>
               </label>
+
+              <label className="flex items-center gap-2 cursor-pointer hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={showEquipmentPhotos}
+                  onChange={(e) => {
+                    setShowEquipmentPhotos(e.target.checked);
+                    try {
+                      localStorage.setItem(
+                        'commissioning_show_equipment_photos',
+                        JSON.stringify(e.target.checked)
+                      );
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="rounded text-sky-500 focus:ring-sky-500"
+                />
+                <span>แสดงรูปถ่ายในตารางอุปกรณ์ (ก่อน/หลังติดตั้ง)</span>
+              </label>
             </div>
           </div>
         )}
@@ -603,8 +631,16 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                   <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
                   <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์</th>
                   <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
-                  <th className="p-2 border-r border-slate-300 text-center">6. รูปก่อนติดตั้ง</th>
-                  <th className="p-2 border-r border-slate-300 text-center">7. รูปหลังติดตั้ง</th>
+                  {showEquipmentPhotos && (
+                    <>
+                      <th className="p-2 border-r border-slate-300 text-center w-36">
+                        6. รูปก่อนติดตั้ง
+                      </th>
+                      <th className="p-2 border-r border-slate-300 text-center w-36">
+                        7. รูปหลังติดตั้ง
+                      </th>
+                    </>
+                  )}
                   {showAssetNumber && (
                     <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
                   )}
@@ -619,8 +655,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     </td>
                     <td className="p-2 border-r border-slate-200 font-bold">{item.brand || '-'}</td>
                     <td className="p-2 border-r border-slate-200 font-mono">{item.model || '-'}</td>
-                    <td className="p-2 border-r border-slate-200 leading-snug">
-                      {item.details || item.notes || '-'}
+                    <td className="p-2 border-r border-slate-200 leading-snug whitespace-pre-wrap">
+                      {item.details !== undefined ? item.details || '-' : item.notes || '-'}
                     </td>
                     <td className="p-2 border-r border-slate-200 font-mono font-bold">
                       {item.serialNumber || '-'}
@@ -628,28 +664,32 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     <td className="p-2 border-r border-slate-200">
                       {item.location || '-'}
                     </td>
-                    <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
-                      {item.beforeImage ? (
-                        <img
-                          src={item.beforeImage}
-                          alt="รูปก่อนติดตั้ง"
-                          className="w-20 h-15 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
-                        />
-                      ) : (
-                        <span className="text-slate-400">-</span>
-                      )}
-                    </td>
-                    <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
-                      {item.afterImage ? (
-                        <img
-                          src={item.afterImage}
-                          alt="รูปหลังติดตั้ง"
-                          className="w-20 h-15 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
-                        />
-                      ) : (
-                        <span className="text-slate-400">-</span>
-                      )}
-                    </td>
+                    {showEquipmentPhotos && (
+                      <>
+                        <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
+                          {item.beforeImage ? (
+                            <img
+                              src={item.beforeImage}
+                              alt="รูปก่อนติดตั้ง"
+                              className="w-32 h-24 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
+                            />
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+                        <td className="p-1.5 border-r border-slate-200 text-[10px] text-center">
+                          {item.afterImage ? (
+                            <img
+                              src={item.afterImage}
+                              alt="รูปหลังติดตั้ง"
+                              className="w-32 h-24 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
+                            />
+                          ) : (
+                            <span className="text-slate-400">-</span>
+                          )}
+                        </td>
+                      </>
+                    )}
                     {showAssetNumber && (
                       <td className="p-2 border-r border-slate-200 font-mono">
                         {item.assetNumber || '-'}

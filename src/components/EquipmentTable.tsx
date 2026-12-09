@@ -34,10 +34,15 @@ interface EquipmentTableProps {
   projectId: string;
   equipmentList: Equipment[];
   onRefresh: () => void;
-  onOpenA4Report: (filteredEquipment: Equipment[], showAssetNumber: boolean) => void;
+  onOpenA4Report: (
+    filteredEquipment: Equipment[],
+    showAssetNumber: boolean,
+    showPhotos: boolean
+  ) => void;
 }
 
 const SHOW_ASSET_STORAGE_KEY = 'commissioning_show_asset_number';
+const SHOW_PHOTOS_STORAGE_KEY = 'commissioning_show_equipment_photos';
 
 export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   projectId,
@@ -54,6 +59,16 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [showAssetNumber, setShowAssetNumber] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(SHOW_ASSET_STORAGE_KEY);
+      return saved !== null ? JSON.parse(saved) : true;
+    } catch {
+      return true;
+    }
+  });
+
+  // Toggleable report photos visibility (persisted)
+  const [showPhotosInReport, setShowPhotosInReport] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(SHOW_PHOTOS_STORAGE_KEY);
       return saved !== null ? JSON.parse(saved) : true;
     } catch {
       return true;
@@ -90,6 +105,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       // ignore localStorage errors
     }
   }, [showAssetNumber]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_PHOTOS_STORAGE_KEY, JSON.stringify(showPhotosInReport));
+    } catch {
+      // ignore localStorage errors
+    }
+  }, [showPhotosInReport]);
 
   // Reload catalog whenever equipmentList refreshes (e.g. after Firebase pull)
   useEffect(() => {
@@ -479,6 +502,25 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             <span>เลขครุภัณฑ์: {showAssetNumber ? 'แสดง' : 'ซ่อน'}</span>
           </button>
 
+          {/* Toggle Photos in Report */}
+          <button
+            type="button"
+            onClick={() => setShowPhotosInReport(!showPhotosInReport)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+              showPhotosInReport
+                ? 'bg-sky-50 text-sky-700 border-sky-200 hover:bg-sky-100/80'
+                : 'bg-white text-slate-500 border-slate-200/90 hover:bg-slate-50 hover:text-slate-800'
+            }`}
+            title="กำหนดว่าจะแสดงหรือซ่อนรูปภาพอุปกรณ์ในรายงาน A4"
+          >
+            {showPhotosInReport ? (
+              <Eye className="w-3.5 h-3.5 text-sky-600" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+            )}
+            <span>รูปในรายงาน: {showPhotosInReport ? 'แสดง' : 'ซ่อน'}</span>
+          </button>
+
           {/* Manage Selectable Type & Brand Options */}
           <button
             type="button"
@@ -492,7 +534,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           {/* Open A4 Portrait Paginated Report */}
           <button
             type="button"
-            onClick={() => onOpenA4Report(filteredItems, showAssetNumber)}
+            onClick={() => onOpenA4Report(filteredItems, showAssetNumber, showPhotosInReport)}
             className="px-3.5 py-2 rounded-xl text-xs font-medium bg-teal-50 hover:bg-teal-100/80 text-teal-800 border border-teal-200/90 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 text-teal-600" />
@@ -586,10 +628,10 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 <th className="py-3.5 px-3.5 min-w-[200px]">รายละเอียดอุปกรณ์</th>
                 <th className="py-3.5 px-3.5 min-w-[140px]">ซีเรียลนัมเบอร์</th>
                 <th className="py-3.5 px-3.5 min-w-[155px]">ตำแหน่งจุดติดตั้ง</th>
-                <th className="py-3.5 px-3 text-center min-w-[116px] text-blue-700">
+                <th className="py-3.5 px-3 text-center min-w-[164px] text-blue-700">
                   รูปก่อนติดตั้ง
                 </th>
-                <th className="py-3.5 px-3 text-center min-w-[116px] text-emerald-700">
+                <th className="py-3.5 px-3 text-center min-w-[164px] text-emerald-700">
                   รูปหลังติดตั้ง
                 </th>
                 {showAssetNumber && (
@@ -736,18 +778,18 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                       )}
                     </td>
 
-                    {/* 6. รูปอุปกรณ์ก่อนการติดตั้ง */}
-                    <td className="py-3.5 px-2.5 text-center">
+                    {/* 6. รูปอุปกรณ์ก่อนการติดตั้ง (ขนาดใหญ่ชัดเจน) */}
+                    <td className="py-3.5 px-3 text-center">
                       {item.beforeImage ? (
-                        <div className="inline-flex flex-col items-center gap-1">
+                        <div className="inline-flex flex-col items-center gap-1.5">
                           <img
                             src={item.beforeImage}
                             alt="รูปอุปกรณ์ก่อนการติดตั้ง"
                             onClick={() => setViewingPhotoItem(item)}
-                            className="w-20 h-15 rounded-xl object-cover border border-blue-200 hover:border-blue-600 cursor-pointer transition-colors"
+                            className="w-36 h-24 rounded-xl object-cover border border-blue-200 hover:border-blue-600 shadow-2xs cursor-pointer transition-all hover:scale-[1.02]"
                             title="คลิกเพื่อดูภาพขนาดใหญ่"
                           />
-                          <label className="text-[10px] text-blue-600 hover:text-blue-800 hover:underline cursor-pointer">
+                          <label className="text-[11px] font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer">
                             เปลี่ยนรูป
                             <input
                               type="file"
@@ -758,9 +800,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           </label>
                         </div>
                       ) : (
-                        <label className="inline-flex flex-col items-center justify-center w-20 h-15 border border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-xl text-[10px] font-medium text-blue-600 hover:text-blue-700 transition-colors cursor-pointer">
-                          <Camera className="w-3.5 h-3.5 mb-0.5 text-blue-500" />
-                          <span>+ ก่อนติดตั้ง</span>
+                        <label className="inline-flex flex-col items-center justify-center w-36 h-24 border border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-xl text-[11px] font-medium text-blue-600 hover:text-blue-700 transition-colors cursor-pointer">
+                          <Camera className="w-4 h-4 mb-1 text-blue-500" />
+                          <span>+ อัปโหลดก่อนติดตั้ง</span>
                           <input
                             type="file"
                             accept="image/*"
@@ -771,18 +813,18 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                       )}
                     </td>
 
-                    {/* 7. รูปอุปกรณ์หลังการติดตั้ง */}
-                    <td className="py-3.5 px-2.5 text-center">
+                    {/* 7. รูปอุปกรณ์หลังการติดตั้ง (ขนาดใหญ่ชัดเจน) */}
+                    <td className="py-3.5 px-3 text-center">
                       {item.afterImage ? (
-                        <div className="inline-flex flex-col items-center gap-1">
+                        <div className="inline-flex flex-col items-center gap-1.5">
                           <img
                             src={item.afterImage}
                             alt="รูปอุปกรณ์หลังการติดตั้ง"
                             onClick={() => setViewingPhotoItem(item)}
-                            className="w-20 h-15 rounded-xl object-cover border border-emerald-200 hover:border-emerald-600 cursor-pointer transition-colors"
+                            className="w-36 h-24 rounded-xl object-cover border border-emerald-200 hover:border-emerald-600 shadow-2xs cursor-pointer transition-all hover:scale-[1.02]"
                             title="คลิกเพื่อดูภาพขนาดใหญ่"
                           />
-                          <label className="text-[10px] text-emerald-700 hover:underline cursor-pointer">
+                          <label className="text-[11px] font-medium text-emerald-700 hover:underline cursor-pointer">
                             เปลี่ยนรูป
                             <input
                               type="file"
@@ -793,9 +835,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           </label>
                         </div>
                       ) : (
-                        <label className="inline-flex flex-col items-center justify-center w-20 h-15 border border-dashed border-emerald-200 hover:border-emerald-500 bg-emerald-50/40 hover:bg-emerald-50 rounded-xl text-[10px] font-medium text-emerald-700 transition-colors cursor-pointer">
-                          <Camera className="w-3.5 h-3.5 mb-0.5 text-emerald-500" />
-                          <span>+ หลังติดตั้ง</span>
+                        <label className="inline-flex flex-col items-center justify-center w-36 h-24 border border-dashed border-emerald-200 hover:border-emerald-500 bg-emerald-50/40 hover:bg-emerald-50 rounded-xl text-[11px] font-medium text-emerald-700 transition-colors cursor-pointer">
+                          <Camera className="w-4 h-4 mb-1 text-emerald-500" />
+                          <span>+ อัปโหลดหลังติดตั้ง</span>
                           <input
                             type="file"
                             accept="image/*"

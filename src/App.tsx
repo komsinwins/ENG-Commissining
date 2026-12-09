@@ -125,6 +125,7 @@ export default function App() {
   const [equipmentA4Report, setEquipmentA4Report] = useState<{
     items: Equipment[];
     showAssetNumber: boolean;
+    showPhotos: boolean;
   } | null>(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -417,6 +418,7 @@ export default function App() {
         project={activeProject}
         equipmentList={equipmentA4Report.items}
         initialShowAssetNumber={equipmentA4Report.showAssetNumber}
+        initialShowPhotos={equipmentA4Report.showPhotos}
         onBack={() => setEquipmentA4Report(null)}
       />
     );
@@ -659,8 +661,12 @@ export default function App() {
                     projectId={activeProjectId}
                     equipmentList={equipmentList}
                     onRefresh={loadAllData}
-                    onOpenA4Report={(items, showAsset) =>
-                      setEquipmentA4Report({ items, showAssetNumber: showAsset })
+                    onOpenA4Report={(items, showAsset, showPhotos) =>
+                      setEquipmentA4Report({
+                        items,
+                        showAssetNumber: showAsset,
+                        showPhotos,
+                      })
                     }
                   />
                 )}
