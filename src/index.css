@@ -47,6 +47,122 @@
   background: #ffffff;
 }
 
+/* ==========================================================================
+   Scalable Report Typography & Image Sizing System
+   ========================================================================== */
+.report-scalable {
+  --report-font-scale: 1;
+  --report-img-scale: 1;
+  --a4-base-photo-h: 48mm;
+}
+
+/* Font scale steps (75% - 150%) */
+.report-scalable[data-font-scale="75"] { --report-font-scale: 0.75; }
+.report-scalable[data-font-scale="80"] { --report-font-scale: 0.8; }
+.report-scalable[data-font-scale="85"] { --report-font-scale: 0.85; }
+.report-scalable[data-font-scale="90"] { --report-font-scale: 0.9; }
+.report-scalable[data-font-scale="95"] { --report-font-scale: 0.95; }
+.report-scalable[data-font-scale="100"] { --report-font-scale: 1; }
+.report-scalable[data-font-scale="105"] { --report-font-scale: 1.05; }
+.report-scalable[data-font-scale="110"] { --report-font-scale: 1.1; }
+.report-scalable[data-font-scale="115"] { --report-font-scale: 1.15; }
+.report-scalable[data-font-scale="120"] { --report-font-scale: 1.2; }
+.report-scalable[data-font-scale="125"] { --report-font-scale: 1.25; }
+.report-scalable[data-font-scale="130"] { --report-font-scale: 1.3; }
+.report-scalable[data-font-scale="135"] { --report-font-scale: 1.35; }
+.report-scalable[data-font-scale="140"] { --report-font-scale: 1.4; }
+.report-scalable[data-font-scale="145"] { --report-font-scale: 1.45; }
+.report-scalable[data-font-scale="150"] { --report-font-scale: 1.5; }
+
+/* Image scale steps (60% - 160%) */
+.report-scalable[data-img-scale="60"] { --report-img-scale: 0.6; }
+.report-scalable[data-img-scale="70"] { --report-img-scale: 0.7; }
+.report-scalable[data-img-scale="80"] { --report-img-scale: 0.8; }
+.report-scalable[data-img-scale="90"] { --report-img-scale: 0.9; }
+.report-scalable[data-img-scale="100"] { --report-img-scale: 1; }
+.report-scalable[data-img-scale="110"] { --report-img-scale: 1.1; }
+.report-scalable[data-img-scale="120"] { --report-img-scale: 1.2; }
+.report-scalable[data-img-scale="130"] { --report-img-scale: 1.3; }
+.report-scalable[data-img-scale="140"] { --report-img-scale: 1.4; }
+.report-scalable[data-img-scale="150"] { --report-img-scale: 1.5; }
+.report-scalable[data-img-scale="160"] { --report-img-scale: 1.6; }
+
+/* A4 Portrait base photo height calibrated by items per page */
+.report-scalable[data-items-per-page="1"] { --a4-base-photo-h: 112mm; }
+.report-scalable[data-items-per-page="2"] { --a4-base-photo-h: 66mm; }
+.report-scalable[data-items-per-page="3"] { --a4-base-photo-h: 48mm; }
+.report-scalable[data-items-per-page="4"] { --a4-base-photo-h: 37mm; }
+.report-scalable[data-items-per-page="5"] { --a4-base-photo-h: 28mm; }
+.report-scalable[data-items-per-page="6"] { --a4-base-photo-h: 22mm; }
+
+/* Proportional text scaling for standard Tailwind and report sizes inside .report-scalable */
+.report-scalable .text-xs { font-size: calc(12px * var(--report-font-scale)); }
+.report-scalable .text-sm { font-size: calc(14px * var(--report-font-scale)); }
+.report-scalable .text-base { font-size: calc(16px * var(--report-font-scale)); }
+.report-scalable .text-lg { font-size: calc(18px * var(--report-font-scale)); }
+.report-scalable .text-xl { font-size: calc(20px * var(--report-font-scale)); }
+.report-scalable .text-\[8px\] { font-size: calc(8px * var(--report-font-scale)); }
+.report-scalable .text-\[8\.5px\] { font-size: calc(8.5px * var(--report-font-scale)); }
+.report-scalable .text-\[9px\] { font-size: calc(9px * var(--report-font-scale)); }
+.report-scalable .text-\[9\.5px\] { font-size: calc(9.5px * var(--report-font-scale)); }
+.report-scalable .text-\[10px\] { font-size: calc(10px * var(--report-font-scale)); }
+.report-scalable .text-\[10\.5px\] { font-size: calc(10.5px * var(--report-font-scale)); }
+.report-scalable .text-\[11px\] { font-size: calc(11px * var(--report-font-scale)); }
+.report-scalable .text-\[11\.5px\] { font-size: calc(11.5px * var(--report-font-scale)); }
+.report-scalable .text-\[15px\] { font-size: calc(15px * var(--report-font-scale)); }
+
+/* A4 Portrait Equipment Report photo box & balanced column widths (total = 190mm) */
+.report-scalable .rpt-a4-photo-box {
+  height: clamp(16mm, calc(var(--a4-base-photo-h) * var(--report-img-scale)), 148mm);
+}
+
+.report-scalable .rpt-a4-pf-photo-col {
+  width: clamp(34mm, calc(54mm * var(--report-img-scale)), 66mm);
+}
+
+.report-scalable .rpt-a4-pf-info-col {
+  width: calc((183mm - clamp(34mm, calc(54mm * var(--report-img-scale)), 66mm) * 2) * 0.55);
+}
+
+.report-scalable .rpt-a4-pf-detail-col {
+  width: calc((183mm - clamp(34mm, calc(54mm * var(--report-img-scale)), 66mm) * 2) * 0.45);
+}
+
+.report-scalable .rpt-a4-fc-photo-col {
+  width: clamp(22mm, calc(34.5mm * var(--report-img-scale)), 45mm);
+}
+
+.report-scalable .rpt-a4-fc-photo-col-noasset {
+  width: clamp(24mm, calc(40mm * var(--report-img-scale)), 52mm);
+}
+
+/* Full Print Report scalable image helpers */
+.report-scalable .rpt-print-eq-col {
+  width: clamp(5.5rem, calc(9rem * var(--report-img-scale)), 15rem);
+}
+
+.report-scalable .rpt-print-eq-img {
+  width: clamp(5rem, calc(8rem * var(--report-img-scale)), 13.5rem);
+  height: clamp(3.75rem, calc(6rem * var(--report-img-scale)), 10.5rem);
+  max-width: 100%;
+}
+
+.report-scalable .rpt-print-ac-img {
+  height: clamp(3.5rem, calc(5.5rem * var(--report-img-scale)), 11rem);
+}
+
+.report-scalable .rpt-print-annex-img {
+  height: clamp(4.5rem, calc(7.5rem * var(--report-img-scale)), 15rem);
+}
+
+/* Table PDF Modal scalable image support (scales any images inside custom table cells or annex blocks) */
+.report-scalable .rpt-modal-content img {
+  height: clamp(3rem, calc(5.5rem * var(--report-img-scale)), 13rem);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
 @media print {
   @page {
     size: A4 portrait;
@@ -64,15 +180,12 @@
 
   .a4-portrait-sheet {
     width: 210mm !important;
-    height: 297mm !important;
     min-height: 297mm !important;
-    max-height: 297mm !important;
     padding: 10mm !important;
     margin: 0 !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
-    overflow: hidden !important;
     page-break-after: always;
     break-after: page;
   }

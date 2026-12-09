@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { Printer, ShieldCheck, Download, FileText, CheckCircle2, Clock, AlertTriangle, X } from 'lucide-react';
 import { Project } from '../types';
 import { StorageService } from '../services/storageService';
+import {
+  ReportScaleControls,
+  loadSavedReportFontScale,
+  loadSavedReportImageScale,
+} from './ReportScaleControls';
 
 export interface ColumnDef<T> {
   header: string;
@@ -38,14 +43,16 @@ export function TablePdfExportModal<T extends { id?: string }>({
   summaryStats,
   children,
 }: TablePdfExportModalProps<T>) {
-  if (!isOpen) return null;
-
-  const project: Project | undefined = StorageService.getProjects().find((p) => p.id === projectId);
-
   const [includeSignatures, setIncludeSignatures] = useState(true);
   const [includeSummary, setIncludeSummary] = useState(true);
   const [paperOrientation, setPaperOrientation] = useState<'portrait' | 'landscape'>('landscape');
-  const [customNotes, setCustomNotes] = useState('');
+  const [customNotes] = useState('');
+  const [fontScale, setFontScale] = useState<number>(loadSavedReportFontScale);
+  const [imageScale, setImageScale] = useState<number>(loadSavedReportImageScale);
+
+  if (!isOpen) return null;
+
+  const project: Project | undefined = StorageService.getProjects().find((p) => p.id === projectId);
 
   const handlePrint = () => {
     window.print();
@@ -153,12 +160,26 @@ export function TablePdfExportModal<T extends { id?: string }>({
           </div>
         </div>
 
+        {/* Font & Image Size Customizer Row (Hidden on print) */}
+        <div className="bg-slate-50 px-5 py-2.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 print:hidden shrink-0">
+          <ReportScaleControls
+            fontScale={fontScale}
+            onFontScaleChange={setFontScale}
+            imageScale={imageScale}
+            onImageScaleChange={setImageScale}
+            showImageControl={true}
+            variant="light"
+          />
+        </div>
+
         {/* Printable Paper Document Sheet Container */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200 print:p-0 print:bg-white print:overflow-visible print:m-0">
           <div
-            className={`mx-auto bg-white p-6 sm:p-10 shadow-lg border border-slate-300 rounded-xl print:shadow-none print:border-none print:p-0 print:rounded-none text-slate-900 font-sans ${
+            className={`report-scalable mx-auto bg-white p-6 sm:p-10 shadow-lg border border-slate-300 rounded-xl print:shadow-none print:border-none print:p-0 print:rounded-none text-slate-900 font-sans ${
               paperOrientation === 'landscape' ? 'max-w-6xl' : 'max-w-4xl'
             }`}
+            data-font-scale={fontScale}
+            data-img-scale={imageScale}
           >
             {/* Standard Letterhead Header */}
             <div className="border-b-2 border-slate-900 pb-4 mb-4 flex justify-between items-start">
@@ -246,55 +267,57 @@ export function TablePdfExportModal<T extends { id?: string }>({
               </div>
             )}
 
-            {/* Table Document */}
-            <div className="overflow-x-auto mb-6">
-              <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
-                <thead>
-                  <tr className="bg-slate-800 text-slate-100 font-bold border-b border-slate-300 print:bg-slate-200 print:text-slate-900">
-                    <th className="p-2 border-r border-slate-300 text-center w-10">#</th>
-                    {columns.map((col, i) => (
-                      <th
-                        key={i}
-                        className={`p-2 border-r border-slate-300 ${col.headerClassName || ''}`}
-                      >
-                        {col.header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200 text-slate-800">
-                  {data.length === 0 ? (
-                    <tr>
-                      <td colSpan={columns.length + 1} className="p-6 text-center text-slate-400">
-                        ไม่พบข้อมูลตารางสำหรับพิมพ์รายงาน
-                      </td>
+            {/* Table Document & Custom Children (Scalable Images Wrapper) */}
+            <div className="rpt-modal-content">
+              <div className="overflow-x-auto mb-6">
+                <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+                  <thead>
+                    <tr className="bg-slate-800 text-slate-100 font-bold border-b border-slate-300 print:bg-slate-200 print:text-slate-900">
+                      <th className="p-2 border-r border-slate-300 text-center w-10">#</th>
+                      {columns.map((col, i) => (
+                        <th
+                          key={i}
+                          className={`p-2 border-r border-slate-300 ${col.headerClassName || ''}`}
+                        >
+                          {col.header}
+                        </th>
+                      ))}
                     </tr>
-                  ) : (
-                    data.map((item, rowIdx) => (
-                      <tr
-                        key={item.id || rowIdx}
-                        className={rowIdx % 2 === 1 ? 'bg-slate-50/70 print:bg-slate-50' : 'bg-white'}
-                      >
-                        <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-slate-500 text-[10px]">
-                          {rowIdx + 1}
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-slate-800">
+                    {data.length === 0 ? (
+                      <tr>
+                        <td colSpan={columns.length + 1} className="p-6 text-center text-slate-400">
+                          ไม่พบข้อมูลตารางสำหรับพิมพ์รายงาน
                         </td>
-                        {columns.map((col, colIdx) => (
-                          <td
-                            key={colIdx}
-                            className={`p-2 border-r border-slate-200 ${col.className || ''}`}
-                          >
-                            {col.accessor(item)}
-                          </td>
-                        ))}
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    ) : (
+                      data.map((item, rowIdx) => (
+                        <tr
+                          key={item.id || rowIdx}
+                          className={rowIdx % 2 === 1 ? 'bg-slate-50/70 print:bg-slate-50' : 'bg-white'}
+                        >
+                          <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-slate-500 text-[10px]">
+                            {rowIdx + 1}
+                          </td>
+                          {columns.map((col, colIdx) => (
+                            <td
+                              key={colIdx}
+                              className={`p-2 border-r border-slate-200 ${col.className || ''}`}
+                            >
+                              {col.accessor(item)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-            {/* Additional Custom Children (e.g. Second Table) */}
-            {children}
+              {/* Additional Custom Children (e.g. Second Table) */}
+              {children}
+            </div>
 
             {/* Custom Notes / Remarks */}
             {customNotes && (

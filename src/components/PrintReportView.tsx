@@ -30,6 +30,11 @@ import {
   NetworkSwitchItem,
 } from '../types';
 import { StorageService } from '../services/storageService';
+import {
+  ReportScaleControls,
+  loadSavedReportFontScale,
+  loadSavedReportImageScale,
+} from './ReportScaleControls';
 
 interface PrintReportViewProps {
   project: Project;
@@ -89,6 +94,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       return true;
     }
   });
+  const [fontScale, setFontScale] = useState<number>(loadSavedReportFontScale);
+  const [imageScale, setImageScale] = useState<number>(loadSavedReportImageScale);
   const [isFilterOpen, setIsFilterOpen] = useState(true);
 
   const handlePrint = () => {
@@ -183,6 +190,21 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               <span>สั่งพิมพ์รายงาน (Print / Save PDF)</span>
             </button>
           </div>
+        </div>
+
+        {/* Always-Accessible Font & Image Size Control Bar */}
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl px-4 py-2.5 text-white shadow-md flex flex-wrap items-center justify-between gap-3">
+          <ReportScaleControls
+            fontScale={fontScale}
+            onFontScaleChange={setFontScale}
+            imageScale={imageScale}
+            onImageScaleChange={setImageScale}
+            showImageControl={true}
+            variant="dark"
+          />
+          <span className="text-[11px] text-slate-400">
+            ปรับขนาดตัวอักษรและรูปถ่ายได้ทันทีทั้งบนหน้าจอและตอนพิมพ์ PDF
+          </span>
         </div>
 
         {/* Interactive Table Selection Panel */}
@@ -524,7 +546,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       </div>
 
       {/* Printable Paper Document Sheet */}
-      <div className="max-w-5xl mx-auto bg-white p-8 sm:p-12 shadow-xl border border-slate-200 rounded-2xl print:shadow-none print:border-none print:p-0 print:rounded-none font-sans">
+      <div
+        className="report-scalable max-w-5xl mx-auto bg-white p-8 sm:p-12 shadow-xl border border-slate-200 rounded-2xl print:shadow-none print:border-none print:p-0 print:rounded-none font-sans"
+        data-font-scale={fontScale}
+        data-img-scale={imageScale}
+      >
         {/* Document Header */}
         <div className="border-b-2 border-slate-900 pb-6 mb-6 flex justify-between items-start">
           <div>
@@ -633,10 +659,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                   <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
                   {showEquipmentPhotos && (
                     <>
-                      <th className="p-2 border-r border-slate-300 text-center w-36">
+                      <th className="p-2 border-r border-slate-300 text-center rpt-print-eq-col">
                         6. รูปก่อนติดตั้ง
                       </th>
-                      <th className="p-2 border-r border-slate-300 text-center w-36">
+                      <th className="p-2 border-r border-slate-300 text-center rpt-print-eq-col">
                         7. รูปหลังติดตั้ง
                       </th>
                     </>
@@ -671,7 +697,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             <img
                               src={item.beforeImage}
                               alt="รูปก่อนติดตั้ง"
-                              className="w-32 h-24 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
+                              className="rpt-print-eq-img object-contain mx-auto rounded border border-slate-300 bg-slate-50"
                             />
                           ) : (
                             <span className="text-slate-400">-</span>
@@ -682,7 +708,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             <img
                               src={item.afterImage}
                               alt="รูปหลังติดตั้ง"
-                              className="w-32 h-24 object-contain mx-auto rounded border border-slate-300 bg-slate-50"
+                              className="rpt-print-eq-img object-contain mx-auto rounded border border-slate-300 bg-slate-50"
                             />
                           ) : (
                             <span className="text-slate-400">-</span>
@@ -1030,9 +1056,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               <div key={sIdx} className="bg-white p-1 rounded border border-slate-200">
                                 <span className="block font-bold text-slate-700 truncate mb-0.5">{s.label}</span>
                                 {s.img ? (
-                                  <img src={s.img} alt={s.label} className="w-full h-20 object-cover border border-slate-200 rounded-2xs" />
+                                  <img src={s.img} alt={s.label} className="w-full rpt-print-ac-img object-cover border border-slate-200 rounded-2xs" />
                                 ) : (
-                                  <div className="w-full h-20 border border-dashed border-slate-200 bg-slate-50 rounded-2xs flex items-center justify-center text-slate-400">
+                                  <div className="w-full rpt-print-ac-img border border-dashed border-slate-200 bg-slate-50 rounded-2xs flex items-center justify-center text-slate-400">
                                     ยังไม่มีรูป
                                   </div>
                                 )}
@@ -1183,9 +1209,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               <div>
                                 <span className="block font-bold text-slate-700 mb-0.5">1. รูปจุดติดตั้ง (INSTALLATION LOCATION)</span>
                                 {installationImg ? (
-                                  <img src={installationImg} alt="Installation Location" className="w-full h-28 object-cover border border-slate-300 rounded-2xs" />
+                                  <img src={installationImg} alt="Installation Location" className="w-full rpt-print-annex-img object-cover border border-slate-300 rounded-2xs" />
                                 ) : (
-                                  <div className="w-full h-28 border border-dashed border-slate-200 bg-slate-100 flex items-center justify-center text-slate-400">
+                                  <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-slate-100 flex items-center justify-center text-slate-400">
                                     ไม่มีรูป
                                   </div>
                                 )}
@@ -1193,9 +1219,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               <div>
                                 <span className="block font-bold text-slate-700 mb-0.5">2. รูปตำแหน่งในตู้ Rack (RACK POSITION)</span>
                                 {sw.rackImage ? (
-                                  <img src={sw.rackImage} alt="Rack Position" className="w-full h-28 object-cover border border-slate-300 rounded-2xs" />
+                                  <img src={sw.rackImage} alt="Rack Position" className="w-full rpt-print-annex-img object-cover border border-slate-300 rounded-2xs" />
                                 ) : (
-                                  <div className="w-full h-28 border border-dashed border-slate-200 bg-slate-100 flex items-center justify-center text-slate-400">
+                                  <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-slate-100 flex items-center justify-center text-slate-400">
                                     ไม่มีรูป
                                   </div>
                                 )}
@@ -1298,10 +1324,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                           <img
                             src={eq.beforeImage}
                             alt="1. ก่อนติดตั้ง"
-                            className="w-full h-28 object-contain border border-blue-200 bg-white rounded-xs"
+                            className="w-full rpt-print-annex-img object-contain border border-blue-200 bg-white rounded-xs"
                           />
                         ) : (
-                          <div className="w-full h-28 border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
+                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
                             ไม่มีรูปก่อนติดตั้ง
                           </div>
                         )}
@@ -1312,10 +1338,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                           <img
                             src={eq.afterImage}
                             alt="2. หลังติดตั้ง"
-                            className="w-full h-28 object-contain border border-emerald-200 bg-white rounded-xs"
+                            className="w-full rpt-print-annex-img object-contain border border-emerald-200 bg-white rounded-xs"
                           />
                         ) : (
-                          <div className="w-full h-28 border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
+                          <div className="w-full rpt-print-annex-img border border-dashed border-slate-200 bg-white rounded-xs flex items-center justify-center text-slate-400">
                             ไม่มีรูปหลังติดตั้ง
                           </div>
                         )}

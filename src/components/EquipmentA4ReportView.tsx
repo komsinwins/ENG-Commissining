@@ -10,6 +10,11 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import { Equipment, Project } from '../types';
+import {
+  ReportScaleControls,
+  loadSavedReportFontScale,
+  loadSavedReportImageScale,
+} from './ReportScaleControls';
 
 interface EquipmentA4ReportViewProps {
   project: Project;
@@ -35,6 +40,8 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
   const [imageFit, setImageFit] = useState<ImageFitMode>('contain');
   const [showAssetNumber, setShowAssetNumber] = useState<boolean>(initialShowAssetNumber);
   const [includeSignatures, setIncludeSignatures] = useState<boolean>(true);
+  const [fontScale, setFontScale] = useState<number>(loadSavedReportFontScale);
+  const [imageScale, setImageScale] = useState<number>(loadSavedReportImageScale);
   const [reportTitle, setReportTitle] = useState<string>(
     'รายงานรายการอุปกรณ์สินค้าในโครงการ (Project Equipment Inventory Report)'
   );
@@ -70,15 +77,23 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     return result;
   }, [equipmentList, itemsPerPage]);
 
-  // Dynamic photo height calibrated strictly for A4 Portrait (277mm printable height)
-  // Enlarged for crisp, clear visibility while guaranteeing clean page fit
-  const photoHeightClass = useMemo(() => {
-    if (itemsPerPage <= 2) return 'h-[66mm]';
-    if (itemsPerPage === 3) return 'h-[48mm]';
-    if (itemsPerPage === 4) return 'h-[37mm]';
-    if (itemsPerPage === 5) return 'h-[28mm]';
-    return 'h-[22mm]';
-  }, [itemsPerPage]);
+  // Compute approximate live photo dimensions (W x H mm) for toolbar readout
+  const imageDimensionHint = useMemo(() => {
+    const baseHMap: Record<number, number> = { 1: 112, 2: 66, 3: 48, 4: 37, 5: 28, 6: 22 };
+    const clampedCount = Math.min(6, Math.max(1, itemsPerPage));
+    const baseH = baseHMap[clampedCount] ?? 48;
+    const hMm = Math.round(Math.min(148, Math.max(16, (baseH * imageScale) / 100)));
+
+    let wMm: number;
+    if (layoutMode === 'photo_focus') {
+      wMm = Math.round(Math.min(66, Math.max(34, (54 * imageScale) / 100)));
+    } else if (showAssetNumber) {
+      wMm = Math.round(Math.min(45, Math.max(22, (34.5 * imageScale) / 100)));
+    } else {
+      wMm = Math.round(Math.min(52, Math.max(24, (40 * imageScale) / 100)));
+    }
+    return `${wMm}×${hMm} มม.`;
+  }, [itemsPerPage, imageScale, layoutMode, showAssetNumber]);
 
   const handlePrint = () => {
     window.print();
@@ -127,12 +142,12 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-600">จำนวนอุปกรณ์ / หน้า A4:</span>
               <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-                {(showPhotos ? [2, 3, 4, 5, 6] : [8, 10, 12, 15]).map((count) => (
+                {(showPhotos ? [1, 2, 3, 4, 5, 6] : [8, 10, 12, 15]).map((count) => (
                   <button
                     key={count}
                     type="button"
                     onClick={() => setItemsPerPage(count)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium tabular-nums transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       itemsPerPage === count
                         ? 'bg-slate-900 text-white'
                         : 'text-slate-600 hover:text-slate-900'
@@ -238,6 +253,26 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
             </label>
           </div>
         </div>
+
+        {/* Font & Image Size Controls Bar */}
+        <div className="bg-white border-t border-slate-200">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
+            <ReportScaleControls
+              fontScale={fontScale}
+              onFontScaleChange={setFontScale}
+              imageScale={imageScale}
+              onImageScaleChange={setImageScale}
+              showImageControl={showPhotos}
+              imageDimensionHint={imageDimensionHint}
+              variant="light"
+            />
+            {(fontScale > 115 || (showPhotos && imageScale > 110)) && (
+              <span className="text-[11px] text-amber-700 font-medium">
+                หากเนื้อหาสูงเกิน 1 หน้า A4 แนะนำลดจำนวนอุปกรณ์/หน้า
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Editable Report Heading Helper (Hidden on print) */}
@@ -257,7 +292,12 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
       </div>
 
       {/* A4 Portrait Pages Stack */}
-      <div className="py-4 pb-12 flex flex-col items-center gap-6 print:py-0 print:gap-0 print:block">
+      <div
+        className="report-scalable py-4 pb-12 flex flex-col items-center gap-6 print:py-0 print:gap-0 print:block"
+        data-font-scale={fontScale}
+        data-img-scale={imageScale}
+        data-items-per-page={Math.min(6, Math.max(1, itemsPerPage))}
+      >
         {pages.map((pageItems, pageIndex) => {
           const isFirstPage = pageIndex === 0;
           const isLastPage = pageIndex === pages.length - 1;
@@ -355,7 +395,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-2 text-left ${
-                            showPhotos ? 'w-[41mm]' : 'w-[92mm]'
+                            showPhotos ? 'rpt-a4-pf-info-col' : 'w-[92mm]'
                           }`}
                         >
                           1. ประเภท / 2. ยี่ห้อ / 3. รุ่น / 5. ซีเรียล
@@ -363,17 +403,17 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-2 text-left ${
-                            showPhotos ? 'w-[34mm]' : 'w-[91mm]'
+                            showPhotos ? 'rpt-a4-pf-detail-col' : 'w-[91mm]'
                           }`}
                         >
                           4. รายละเอียด / ตำแหน่งจุดติดตั้ง
                         </th>
                         {showPhotos && (
                           <>
-                            <th className="border border-slate-400 py-1.5 px-1.5 text-center w-[54mm]">
+                            <th className="border border-slate-400 py-1.5 px-1.5 text-center rpt-a4-pf-photo-col">
                               6. รูปอุปกรณ์ก่อนติดตั้ง
                             </th>
-                            <th className="border border-slate-400 py-1.5 px-1.5 text-center w-[54mm]">
+                            <th className="border border-slate-400 py-1.5 px-1.5 text-center rpt-a4-pf-photo-col">
                               7. รูปอุปกรณ์หลังติดตั้ง
                             </th>
                           </>
@@ -464,9 +504,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                               {/* 6. รูปก่อนติดตั้ง */}
                               <td className="border border-slate-400 p-1 text-center align-middle">
                                 {item.beforeImage ? (
-                                  <div
-                                    className={`w-full ${photoHeightClass} bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center`}
-                                  >
+                                  <div className="w-full rpt-a4-photo-box bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center">
                                     <img
                                       src={item.beforeImage}
                                       alt={`ก่อนติดตั้ง ${item.deviceType}`}
@@ -476,9 +514,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                                     />
                                   </div>
                                 ) : (
-                                  <div
-                                    className={`w-full ${photoHeightClass} border border-dashed border-slate-300 rounded flex flex-col items-center justify-center text-slate-400 text-[9px]`}
-                                  >
+                                  <div className="w-full rpt-a4-photo-box border border-dashed border-slate-300 rounded flex flex-col items-center justify-center text-slate-400 text-[9px]">
                                     <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
                                     <span>ไม่มีภาพก่อนติดตั้ง</span>
                                   </div>
@@ -488,9 +524,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                               {/* 7. รูปหลังติดตั้ง */}
                               <td className="border border-slate-400 p-1 text-center align-middle">
                                 {item.afterImage ? (
-                                  <div
-                                    className={`w-full ${photoHeightClass} bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center`}
-                                  >
+                                  <div className="w-full rpt-a4-photo-box bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center">
                                     <img
                                       src={item.afterImage}
                                       alt={`หลังติดตั้ง ${item.deviceType}`}
@@ -500,9 +534,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                                     />
                                   </div>
                                 ) : (
-                                  <div
-                                    className={`w-full ${photoHeightClass} border border-dashed border-slate-300 rounded flex flex-col items-center justify-center text-slate-400 text-[9px]`}
-                                  >
+                                  <div className="w-full rpt-a4-photo-box border border-dashed border-slate-300 rounded flex flex-col items-center justify-center text-slate-400 text-[9px]">
                                     <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
                                     <span>ไม่มีภาพหลังติดตั้ง</span>
                                   </div>
@@ -524,21 +556,21 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-1 text-left ${
-                            showPhotos ? 'w-[17mm]' : 'w-[28mm]'
+                            showPhotos ? '' : 'w-[28mm]'
                           }`}
                         >
                           1. ประเภท
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-1 text-left ${
-                            showPhotos ? 'w-[12.5mm]' : 'w-[18mm]'
+                            showPhotos ? '' : 'w-[18mm]'
                           }`}
                         >
                           2. ยี่ห้อ
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-1 text-left ${
-                            showPhotos ? 'w-[14.5mm]' : 'w-[22mm]'
+                            showPhotos ? '' : 'w-[22mm]'
                           }`}
                         >
                           3. รุ่น
@@ -546,9 +578,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         <th
                           className={`border border-slate-400 py-1.5 px-1 text-left ${
                             showPhotos
-                              ? showAssetNumber
-                                ? 'w-[21mm]'
-                                : 'w-[25mm]'
+                              ? ''
                               : showAssetNumber
                                 ? 'w-[42mm]'
                                 : 'w-[54mm]'
@@ -558,7 +588,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-1 text-left ${
-                            showPhotos ? 'w-[17mm]' : 'w-[25mm]'
+                            showPhotos ? '' : 'w-[25mm]'
                           }`}
                         >
                           5. ซีเรียล (S/N)
@@ -566,9 +596,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         <th
                           className={`border border-slate-400 py-1.5 px-1 text-left ${
                             showPhotos
-                              ? showAssetNumber
-                                ? 'w-[16mm]'
-                                : 'w-[18mm]'
+                              ? ''
                               : showAssetNumber
                                 ? 'w-[28mm]'
                                 : 'w-[37mm]'
@@ -580,14 +608,18 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                           <>
                             <th
                               className={`border border-slate-400 py-1.5 px-1 text-center ${
-                                showAssetNumber ? 'w-[34.5mm]' : 'w-[40mm]'
+                                showAssetNumber
+                                  ? 'rpt-a4-fc-photo-col'
+                                  : 'rpt-a4-fc-photo-col-noasset'
                               }`}
                             >
                               6. รูปก่อนติดตั้ง
                             </th>
                             <th
                               className={`border border-slate-400 py-1.5 px-1 text-center ${
-                                showAssetNumber ? 'w-[34.5mm]' : 'w-[40mm]'
+                                showAssetNumber
+                                  ? 'rpt-a4-fc-photo-col'
+                                  : 'rpt-a4-fc-photo-col-noasset'
                               }`}
                             >
                               7. รูปหลังติดตั้ง
@@ -597,7 +629,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         {showAssetNumber && (
                           <th
                             className={`border border-slate-400 py-1.5 px-1 text-left ${
-                              showPhotos ? 'w-[17mm]' : 'w-[21mm]'
+                              showPhotos ? '' : 'w-[21mm]'
                             }`}
                           >
                             8. เลขครุภัณฑ์
@@ -640,9 +672,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                             <>
                               <td className="border border-slate-400 p-1 text-center align-middle">
                                 {item.beforeImage ? (
-                                  <div
-                                    className={`w-full ${photoHeightClass} bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center`}
-                                  >
+                                  <div className="w-full rpt-a4-photo-box bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center">
                                     <img
                                       src={item.beforeImage}
                                       alt="ก่อนติดตั้ง"
@@ -657,9 +687,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                               </td>
                               <td className="border border-slate-400 p-1 text-center align-middle">
                                 {item.afterImage ? (
-                                  <div
-                                    className={`w-full ${photoHeightClass} bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center`}
-                                  >
+                                  <div className="w-full rpt-a4-photo-box bg-slate-100 border border-slate-300 rounded overflow-hidden flex items-center justify-center">
                                     <img
                                       src={item.afterImage}
                                       alt="หลังติดตั้ง"
