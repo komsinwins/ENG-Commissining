@@ -1562,6 +1562,18 @@ export const StorageService = {
     setItem(KEYS.SERIAL_NUMBERS, all);
   },
 
+  deleteSerialNumbers(ids: string[]): void {
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    const all = this.getSerialNumbers().filter((i) => !idSet.has(i.id));
+    setItem(KEYS.SERIAL_NUMBERS, all);
+  },
+
+  deleteAllSerialNumbers(projectId: string): void {
+    const all = this.getSerialNumbers().filter((i) => i.projectId !== projectId);
+    setItem(KEYS.SERIAL_NUMBERS, all);
+  },
+
   // Automatically update serial status when assigned to an equipment
   assignSerialToEquipment(projectId: string, serialNumber: string, equipmentId: string, deviceName: string): void {
     if (!serialNumber) return;

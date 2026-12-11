@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Barcode,
   Plus,
@@ -10,12 +10,11 @@ import {
   Package,
   ListPlus,
   FileSpreadsheet,
-  Building2,
-  Tag,
   ArrowRight,
   Sparkles,
+  X,
 } from 'lucide-react';
-import { SerialNumberItem, SerialStatus, SystemType, Equipment } from '../types';
+import { SerialNumberItem, SerialStatus, SystemType } from '../types';
 import { StorageService } from '../services/storageService';
 import { Modal } from './Modal';
 
@@ -51,24 +50,121 @@ export const SerialNumberManagerModal: React.FC<SerialNumberManagerModalProps> =
   const [bulkModel, setBulkModel] = useState('');
   const [bulkSystemType, setBulkSystemType] = useState<SystemType>('CCTV');
 
-  // Load data
-  const serialList = StorageService.getSerialNumbers(projectId);
+  // Multi-select & inline delete confirmation states
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [lastClickedIndex, setLastClickedIndex] = useState<number | null>(null);
+  const [pendingSingleDeleteId, setPendingSingleDeleteId] = useState<string | null>(null);
+  const [confirmBulkAction, setConfirmBulkAction] = useState<'selected' | 'all' | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
 
-  const filteredSerials = serialList.filter((item) => {
-    const matchesStatus = statusFilter === 'ALL' || item.status === statusFilter;
+  // Reset transient selection/confirmation states when modal closes or project changes
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedIds([]);
+      setLastClickedIndex(null);
+      setPendingSingleDeleteId(null);
+      setConfirmBulkAction(null);
+    }
+  }, [isOpen, projectId]);
+
+  // Load data (refreshTick ensures immediate re-read on local mutations)
+  const serialList = useMemo(
+    () => StorageService.getSerialNumbers(projectId),
+    [projectId, isOpen, refreshTick]
+  );
+
+  const validSelectedIds = useMemo(() => {
+    const existingSet = new Set(serialList.map((s) => s.id));
+    return selectedIds.filter((id) => existingSet.has(id));
+  }, [selectedIds, serialList]);
+
+  const selectedIdSet = useMemo(() => new Set(validSelectedIds), [validSelectedIds]);
+
+  const isFiltered = statusFilter !== 'ALL' || searchQuery.trim() !== '';
+
+  const filteredSerials = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    const matchesQuery =
-      !q ||
-      item.serialNumber.toLowerCase().includes(q) ||
-      (item.brand && item.brand.toLowerCase().includes(q)) ||
-      (item.model && item.model.toLowerCase().includes(q)) ||
-      (item.assignedToDeviceName && item.assignedToDeviceName.toLowerCase().includes(q)) ||
-      (item.notes && item.notes.toLowerCase().includes(q));
-    return matchesStatus && matchesQuery;
-  });
+    return serialList.filter((item) => {
+      const matchesStatus = statusFilter === 'ALL' || item.status === statusFilter;
+      const matchesQuery =
+        !q ||
+        item.serialNumber.toLowerCase().includes(q) ||
+        (item.brand && item.brand.toLowerCase().includes(q)) ||
+        (item.model && item.model.toLowerCase().includes(q)) ||
+        (item.assignedToDeviceName && item.assignedToDeviceName.toLowerCase().includes(q)) ||
+        (item.notes && item.notes.toLowerCase().includes(q));
+      return matchesStatus && matchesQuery;
+    });
+  }, [serialList, statusFilter, searchQuery]);
+
+  const visibleSelectedCount = useMemo(
+    () => filteredSerials.filter((item) => selectedIdSet.has(item.id)).length,
+    [filteredSerials, selectedIdSet]
+  );
+
+  const allVisibleSelected =
+    filteredSerials.length > 0 && visibleSelectedCount === filteredSerials.length;
+  const someVisibleSelected =
+    visibleSelectedCount > 0 && visibleSelectedCount < filteredSerials.length;
+
+  useEffect(() => {
+    if (selectAllCheckboxRef.current) {
+      selectAllCheckboxRef.current.indeterminate = someVisibleSelected;
+    }
+  }, [someVisibleSelected]);
 
   const availableCount = serialList.filter((s) => s.status === 'Available').length;
   const assignedCount = serialList.filter((s) => s.status === 'Assigned').length;
+
+  const triggerRefresh = () => {
+    setRefreshTick((t) => t + 1);
+    if (onRefresh) onRefresh();
+  };
+
+  const handleToggleSelectAllVisible = () => {
+    setConfirmBulkAction(null);
+    if (allVisibleSelected) {
+      const visibleIdSet = new Set(filteredSerials.map((i) => i.id));
+      setSelectedIds((prev) => prev.filter((id) => !visibleIdSet.has(id)));
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        filteredSerials.forEach((item) => next.add(item.id));
+        return Array.from(next);
+      });
+    }
+  };
+
+  const handleToggleRowSelection = (
+    id: string,
+    index: number,
+    shiftKey: boolean
+  ) => {
+    setConfirmBulkAction(null);
+    if (shiftKey && lastClickedIndex !== null && lastClickedIndex < filteredSerials.length) {
+      const start = Math.min(lastClickedIndex, index);
+      const end = Math.max(lastClickedIndex, index);
+      const rangeIds = filteredSerials.slice(start, end + 1).map((i) => i.id);
+      const shouldSelect = !selectedIdSet.has(id);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        rangeIds.forEach((rid) => {
+          if (shouldSelect) {
+            next.add(rid);
+          } else {
+            next.delete(rid);
+          }
+        });
+        return Array.from(next);
+      });
+    } else {
+      setSelectedIds((prev) =>
+        prev.includes(id) ? prev.filter((existing) => existing !== id) : [...prev, id]
+      );
+    }
+    setLastClickedIndex(index);
+  };
 
   const handleSingleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,7 +185,7 @@ export const SerialNumberManagerModal: React.FC<SerialNumberManagerModalProps> =
     setSingleModel('');
     setSingleNotes('');
     setActiveTab('list');
-    if (onRefresh) onRefresh();
+    triggerRefresh();
   };
 
   const handleBulkSubmit = (e: React.FormEvent) => {
@@ -114,14 +210,45 @@ export const SerialNumberManagerModal: React.FC<SerialNumberManagerModalProps> =
     setBulkBrand('');
     setBulkModel('');
     setActiveTab('list');
-    if (onRefresh) onRefresh();
+    triggerRefresh();
   };
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('คุณแน่ใจหรือไม่ว่าต้องการลบซีเรียลนัมเบอร์นี้ออกจากคลัง?')) {
-      StorageService.deleteSerialNumber(id);
-      if (onRefresh) onRefresh();
-    }
+  const handleConfirmSingleDelete = (id: string) => {
+    StorageService.deleteSerialNumber(id);
+    setPendingSingleDeleteId(null);
+    setSelectedIds((prev) => prev.filter((existing) => existing !== id));
+    triggerRefresh();
+  };
+
+  const handleConfirmDeleteSelected = () => {
+    if (validSelectedIds.length === 0) return;
+    StorageService.deleteSerialNumbers(validSelectedIds);
+    setSelectedIds([]);
+    setLastClickedIndex(null);
+    setConfirmBulkAction(null);
+    setPendingSingleDeleteId(null);
+    triggerRefresh();
+  };
+
+  const handleConfirmDeleteFiltered = () => {
+    const idsToDelete = filteredSerials.map((i) => i.id);
+    if (idsToDelete.length === 0) return;
+    StorageService.deleteSerialNumbers(idsToDelete);
+    const removedSet = new Set(idsToDelete);
+    setSelectedIds((prev) => prev.filter((id) => !removedSet.has(id)));
+    setLastClickedIndex(null);
+    setConfirmBulkAction(null);
+    setPendingSingleDeleteId(null);
+    triggerRefresh();
+  };
+
+  const handleConfirmDeleteAll = () => {
+    StorageService.deleteAllSerialNumbers(projectId);
+    setSelectedIds([]);
+    setLastClickedIndex(null);
+    setConfirmBulkAction(null);
+    setPendingSingleDeleteId(null);
+    triggerRefresh();
   };
 
   const handleToggleStatus = (item: SerialNumberItem, newStatus: SerialStatus) => {
@@ -129,7 +256,7 @@ export const SerialNumberManagerModal: React.FC<SerialNumberManagerModalProps> =
       ...item,
       status: newStatus,
     });
-    if (onRefresh) onRefresh();
+    triggerRefresh();
   };
 
   const handleExportCsv = () => {
@@ -299,12 +426,156 @@ export const SerialNumberManagerModal: React.FC<SerialNumberManagerModalProps> =
               </div>
             </div>
 
+            {/* Bulk Selection & Delete Action Bar */}
+            {serialList.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-slate-600">
+                    {validSelectedIds.length > 0 ? (
+                      <>
+                        <span className="font-semibold text-blue-700 tabular-nums">
+                          เลือกแล้ว {validSelectedIds.length} รายการ
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedIds([]);
+                            setLastClickedIndex(null);
+                            setConfirmBulkAction(null);
+                          }}
+                          className="text-slate-500 hover:text-slate-800 underline cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          ล้างการเลือก
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-slate-500">
+                        ติ๊กช่องหน้าแถวเพื่อเลือกลบหลายรายการ (กด Shift+คลิก เพื่อเลือกเป็นช่วงได้)
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={validSelectedIds.length === 0}
+                      onClick={() => {
+                        setPendingSingleDeleteId(null);
+                        setConfirmBulkAction('selected');
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                        validSelectedIds.length > 0
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white cursor-pointer shadow-2xs'
+                          : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                      }`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        ลบที่เลือก{validSelectedIds.length > 0 ? ` (${validSelectedIds.length})` : ''}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingSingleDeleteId(null);
+                        setConfirmBulkAction('all');
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 hover:border-rose-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>ลบทั้งหมด ({serialList.length})</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline Confirmation Banner for Bulk / Delete All */}
+                {confirmBulkAction === 'selected' && validSelectedIds.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs">
+                    <div className="flex items-center gap-2 text-rose-900 font-medium">
+                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span className="tabular-nums">
+                        ยืนยันการลบซีเรียลนัมเบอร์ที่เลือกจำนวน <strong>{validSelectedIds.length}</strong> รายการออกจากคลัง?
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleConfirmDeleteSelected}
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                      >
+                        ยืนยันลบ {validSelectedIds.length} รายการ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBulkAction(null)}
+                        className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                      >
+                        <X className="w-3 h-3" />
+                        <span>ยกเลิก</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {confirmBulkAction === 'all' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs">
+                    <div className="flex items-center gap-2 text-rose-900 font-medium">
+                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span className="tabular-nums">
+                        ยืนยันการลบซีเรียลนัมเบอร์ทั้งหมด <strong>{serialList.length}</strong> รายการในคลังของโครงการนี้?
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isFiltered && filteredSerials.length > 0 && filteredSerials.length < serialList.length && (
+                        <button
+                          type="button"
+                          onClick={handleConfirmDeleteFiltered}
+                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                        >
+                          ลบเฉพาะที่กรอง ({filteredSerials.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleConfirmDeleteAll}
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                      >
+                        ยืนยันลบทั้งหมด ({serialList.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmBulkAction(null)}
+                        className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-medium cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1"
+                      >
+                        <X className="w-3 h-3" />
+                        <span>ยกเลิก</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Serial List Table */}
             <div className="overflow-x-auto max-h-[380px] overflow-y-auto border border-slate-200 rounded-xl">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-100 text-slate-700 font-bold sticky top-0 border-b border-slate-200">
+                <thead className="bg-slate-100 text-slate-700 font-bold sticky top-0 border-b border-slate-200 z-10">
                   <tr>
-                    <th className="py-2.5 px-3">#</th>
+                    <th className="py-2.5 px-3 w-10 text-center">
+                      <input
+                        ref={selectAllCheckboxRef}
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        disabled={filteredSerials.length === 0}
+                        onChange={handleToggleSelectAllVisible}
+                        aria-label="เลือกทั้งหมดที่แสดงอยู่"
+                        title={allVisibleSelected ? 'ยกเลิกการเลือกทั้งหมด' : 'เลือกทั้งหมดที่แสดงอยู่'}
+                        className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
+                      />
+                    </th>
+                    <th className="py-2.5 px-2.5">#</th>
                     <th className="py-2.5 px-3">Serial Number</th>
                     <th className="py-2.5 px-3">ยี่ห้อ / รุ่น</th>
                     <th className="py-2.5 px-3">ระบบ</th>
@@ -316,72 +587,119 @@ export const SerialNumberManagerModal: React.FC<SerialNumberManagerModalProps> =
                 <tbody className="divide-y divide-slate-100">
                   {filteredSerials.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-8 text-slate-400">
+                      <td colSpan={8} className="text-center py-8 text-slate-400">
                         ไม่พบข้อมูล Serial Number ในคลัง
                       </td>
                     </tr>
                   ) : (
-                    filteredSerials.map((item, index) => (
-                      <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-2.5 px-3 text-slate-400 text-[11px] font-mono">{index + 1}</td>
-                        <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
-                          <span className="bg-slate-100 border border-slate-300 px-2 py-0.5 rounded text-[11px] text-blue-900">
-                            {item.serialNumber}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <div className="font-bold text-slate-800">{item.brand || '-'}</div>
-                          <div className="text-[10px] text-slate-500 font-mono">{item.model || '-'}</div>
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-600 font-medium">{item.systemType || '-'}</td>
-                        <td className="py-2.5 px-3">{statusBadge(item.status)}</td>
-                        <td className="py-2.5 px-3 text-slate-700 font-medium">
-                          {item.assignedToDeviceName ? (
-                            <span className="text-blue-700 font-bold text-[11px]">
-                              {item.assignedToDeviceName}
+                    filteredSerials.map((item, index) => {
+                      const isSelected = selectedIdSet.has(item.id);
+                      return (
+                        <tr
+                          key={item.id}
+                          className={`transition-colors ${
+                            isSelected ? 'bg-blue-50/60 hover:bg-blue-50' : 'hover:bg-slate-50/80'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleToggleRowSelection(item.id, index, e.shiftKey);
+                              }}
+                              onChange={() => {}}
+                              aria-label={`เลือกซีเรียล ${item.serialNumber}`}
+                              className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
+                            />
+                          </td>
+                          <td className="py-2.5 px-2.5 text-slate-400 text-[11px] font-mono tabular-nums">
+                            {index + 1}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                            <span className="bg-slate-100 border border-slate-300 px-2 py-0.5 rounded text-[11px] text-blue-900">
+                              {item.serialNumber}
                             </span>
-                          ) : (
-                            <span className="text-slate-400 text-[11px] italic">ยังไม่ได้ผูก</span>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            {onSelectSerialForEquipment && item.status === 'Available' && (
-                              <button
-                                onClick={() => {
-                                  onSelectSerialForEquipment(item);
-                                  onClose();
-                                }}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-2xs"
-                                title="เลือกซีเรียลนี้ใส่ลงในอุปกรณ์"
-                              >
-                                <span>เลือกใส่</span>
-                                <ArrowRight className="w-3 h-3" />
-                              </button>
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-bold text-slate-800">{item.brand || '-'}</div>
+                            <div className="text-[10px] text-slate-500 font-mono">{item.model || '-'}</div>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600 font-medium">{item.systemType || '-'}</td>
+                          <td className="py-2.5 px-3">{statusBadge(item.status)}</td>
+                          <td className="py-2.5 px-3 text-slate-700 font-medium">
+                            {item.assignedToDeviceName ? (
+                              <span className="text-blue-700 font-bold text-[11px]">
+                                {item.assignedToDeviceName}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 text-[11px] italic">ยังไม่ได้ผูก</span>
                             )}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            {pendingSingleDeleteId === item.id ? (
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleConfirmSingleDelete(item.id)}
+                                  className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-md text-[10px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  ยืนยันลบ
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingSingleDeleteId(null)}
+                                  className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-md text-[10px] font-medium cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  ยกเลิก
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-center gap-1.5">
+                                {onSelectSerialForEquipment && item.status === 'Available' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onSelectSerialForEquipment(item);
+                                      onClose();
+                                    }}
+                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-2xs cursor-pointer whitespace-nowrap shrink-0"
+                                    title="เลือกซีเรียลนี้ใส่ลงในอุปกรณ์"
+                                  >
+                                    <span>เลือกใส่</span>
+                                    <ArrowRight className="w-3 h-3" />
+                                  </button>
+                                )}
 
-                            <select
-                              value={item.status}
-                              onChange={(e) => handleToggleStatus(item, e.target.value as SerialStatus)}
-                              className="text-[10px] py-0.5 px-1 bg-white border border-slate-300 rounded font-bold text-slate-700"
-                            >
-                              <option value="Available">พร้อมใช้งาน</option>
-                              <option value="Assigned">ติดตั้งแล้ว</option>
-                              <option value="Reserved">จองไว้</option>
-                              <option value="Defective">ชำรุด/เคลม</option>
-                            </select>
+                                <select
+                                  value={item.status}
+                                  onChange={(e) => handleToggleStatus(item, e.target.value as SerialStatus)}
+                                  className="text-[10px] py-0.5 px-1 bg-white border border-slate-300 rounded font-bold text-slate-700 cursor-pointer"
+                                >
+                                  <option value="Available">พร้อมใช้งาน</option>
+                                  <option value="Assigned">ติดตั้งแล้ว</option>
+                                  <option value="Reserved">จองไว้</option>
+                                  <option value="Defective">ชำรุด/เคลม</option>
+                                </select>
 
-                            <button
-                              onClick={() => handleDelete(item.id)}
-                              className="p-1 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded transition-colors"
-                              title="ลบออกจากคลัง"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setConfirmBulkAction(null);
+                                    setPendingSingleDeleteId(item.id);
+                                  }}
+                                  className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded transition-colors cursor-pointer"
+                                  title="ลบออกจากคลัง"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
