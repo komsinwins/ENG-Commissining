@@ -23,6 +23,9 @@ import {
   ChevronDown,
   ListPlus,
   ArrowUpDown,
+  Layers,
+  Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   Equipment,
@@ -116,6 +119,21 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [moveRowDraft, setMoveRowDraft] = useState<string>('');
   const [recentlyMovedId, setRecentlyMovedId] = useState<string | null>(null);
   const movedFlashTimerRef = useRef<number | null>(null);
+
+  // Multi-item (same product, different S/N) batch add states
+  const [addMode, setAddMode] = useState<'single' | 'batch'>('single');
+  const [batchSerialText, setBatchSerialText] = useState<string>('');
+  const [batchAssetMode, setBatchAssetMode] = useState<'none' | 'auto' | 'list'>('none');
+  const [batchAssetStart, setBatchAssetStart] = useState<string>('');
+  const [batchAssetText, setBatchAssetText] = useState<string>('');
+  const [showPoolBatchPicker, setShowPoolBatchPicker] = useState<boolean>(false);
+  const [selectedPoolSerials, setSelectedPoolSerials] = useState<string[]>([]);
+  const [showSeqGenerator, setShowSeqGenerator] = useState<boolean>(false);
+  const [seqPrefix, setSeqPrefix] = useState<string>('SN-');
+  const [seqStart, setSeqStart] = useState<number>(1);
+  const [seqPad, setSeqPad] = useState<number>(3);
+  const [seqQty, setSeqQty] = useState<number>(5);
+  const [batchFormError, setBatchFormError] = useState<string>('');
 
   useEffect(() => {
     return () => {
@@ -262,10 +280,147 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     }
   };
 
+  const parsedBatchSerials = useMemo(() => {
+    return batchSerialText
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }, [batchSerialText]);
+
+  const batchDuplicateCount = useMemo(() => {
+    const seen = new Set<string>();
+    let dups = 0;
+    parsedBatchSerials.forEach((sn) => {
+      const key = sn.toLowerCase();
+      if (seen.has(key)) dups += 1;
+      else seen.add(key);
+    });
+    return dups;
+  }, [parsedBatchSerials]);
+
+  const batchExistingInTableCount = useMemo(() => {
+    const existingSet = new Set(
+      equipmentList
+        .map((e) => e.serialNumber?.trim().toLowerCase())
+        .filter((s): s is string => Boolean(s))
+    );
+    return parsedBatchSerials.filter((sn) => existingSet.has(sn.toLowerCase())).length;
+  }, [parsedBatchSerials, equipmentList]);
+
+  const parsedBatchAssetLines = useMemo(() => {
+    return batchAssetText
+      .split(/\n+/)
+      .map((s) => s.trim());
+  }, [batchAssetText]);
+
+  const resolveBatchAssetNumber = (index: number): string => {
+    if (batchAssetMode === 'none') return '';
+    if (batchAssetMode === 'list') {
+      return parsedBatchAssetLines[index] || '';
+    }
+    const base = batchAssetStart.trim();
+    if (!base) return '';
+    const match = base.match(/^(.*?)(\d+)$/);
+    if (match) {
+      const [, prefix, numStr] = match;
+      const nextNum = parseInt(numStr, 10) + index;
+      return `${prefix}${String(nextNum).padStart(numStr.length, '0')}`;
+    }
+    return `${base}-${String(index + 1).padStart(3, '0')}`;
+  };
+
+  const resetBatchInputs = () => {
+    setBatchSerialText('');
+    setBatchAssetMode('none');
+    setBatchAssetStart('');
+    setBatchAssetText('');
+    setShowPoolBatchPicker(false);
+    setSelectedPoolSerials([]);
+    setShowSeqGenerator(false);
+    setBatchFormError('');
+  };
+
+  const handleDeduplicateBatchSerials = () => {
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    parsedBatchSerials.forEach((sn) => {
+      const key = sn.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(sn);
+      }
+    });
+    setBatchSerialText(unique.join('\n'));
+  };
+
+  const handleGenerateSequenceSerials = () => {
+    const safeQty = Math.max(1, Math.min(200, Number(seqQty) || 1));
+    const safeStart = Math.max(0, Number(seqStart) || 0);
+    const safePad = Math.max(1, Math.min(8, Number(seqPad) || 1));
+    const prefix = seqPrefix;
+    const generated: string[] = [];
+    for (let i = 0; i < safeQty; i++) {
+      generated.push(`${prefix}${String(safeStart + i).padStart(safePad, '0')}`);
+    }
+    setBatchSerialText((prev) => {
+      const trimmed = prev.trim();
+      return trimmed ? `${trimmed}\n${generated.join('\n')}` : generated.join('\n');
+    });
+    setBatchFormError('');
+  };
+
+  const handleAppendSelectedPoolSerials = () => {
+    if (selectedPoolSerials.length === 0) return;
+    const existingKeys = new Set(parsedBatchSerials.map((s) => s.toLowerCase()));
+    const toAppend = selectedPoolSerials.filter((sn) => !existingKeys.has(sn.toLowerCase()));
+    if (toAppend.length > 0) {
+      setBatchSerialText((prev) => {
+        const trimmed = prev.trim();
+        return trimmed ? `${trimmed}\n${toAppend.join('\n')}` : toAppend.join('\n');
+      });
+    }
+    // Auto-fill brand/model/systemType if empty using first selected pool record
+    const firstMatch = availableSerialsInPool.find((s) => s.serialNumber === selectedPoolSerials[0]);
+    if (firstMatch) {
+      if (firstMatch.brand) {
+        const updated = StorageService.addEquipmentBrandOption(firstMatch.brand);
+        setCatalog(updated);
+      }
+      setForm((prev) => ({
+        ...prev,
+        brand: prev.brand || firstMatch.brand || '',
+        model: prev.model || firstMatch.model || '',
+        systemType: (firstMatch.systemType as SystemType) || prev.systemType || 'CCTV',
+      }));
+    }
+    setSelectedPoolSerials([]);
+    setShowPoolBatchPicker(false);
+    setBatchFormError('');
+  };
+
   const handleSelectSerialFromPool = (serialItem: SerialNumberItem) => {
     if (serialItem.brand) {
       const updated = StorageService.addEquipmentBrandOption(serialItem.brand);
       setCatalog(updated);
+    }
+    if (!editingItem && addMode === 'batch') {
+      setBatchSerialText((prev) => {
+        const existing = prev
+          .split(/[\n,;]+/)
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean);
+        if (existing.includes(serialItem.serialNumber.toLowerCase())) return prev;
+        const trimmed = prev.trim();
+        return trimmed ? `${trimmed}\n${serialItem.serialNumber}` : serialItem.serialNumber;
+      });
+      setForm((prev) => ({
+        ...prev,
+        brand: prev.brand || serialItem.brand || '',
+        model: prev.model || serialItem.model || '',
+        systemType: (serialItem.systemType as SystemType) || prev.systemType || 'CCTV',
+      }));
+      setBatchFormError('');
+      return;
     }
     setForm((prev) => ({
       ...prev,
@@ -276,11 +431,13 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     }));
   };
 
-  const handleOpenAdd = () => {
+  const handleOpenAdd = (initialMode: 'single' | 'batch' = 'single') => {
     const latestCatalog = StorageService.getEquipmentCatalog();
     setCatalog(latestCatalog);
     setEditingItem(null);
     setInsertContext(null);
+    setAddMode(initialMode);
+    resetBatchInputs();
     setTargetPosition(equipmentList.length + 1);
     setShowInlineTypeManager(false);
     setShowInlineBrandManager(false);
@@ -308,6 +465,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     const anchorIdx = projectIndexMap.get(anchorItem.id) ?? equipmentList.length - 1;
     setCatalog(latestCatalog);
     setEditingItem(null);
+    setAddMode('single');
+    resetBatchInputs();
     setInsertContext({
       anchorRow: anchorIdx + 1,
       anchorLabel: anchorItem.deviceType || anchorItem.brand || `ลำดับที่ ${anchorIdx + 1}`,
@@ -465,6 +624,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     const currentIdx = projectIndexMap.get(item.id) ?? 0;
     setCatalog(StorageService.getEquipmentCatalog());
     setEditingItem(item);
+    setAddMode('single');
+    resetBatchInputs();
     setInsertContext(null);
     setTargetPosition(currentIdx + 1);
     setShowInlineTypeManager(false);
@@ -555,13 +716,65 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
 
     const cleanType = form.deviceType.trim();
     const cleanBrand = form.brand.trim();
+    const cleanedDetails = form.details?.trim() || '';
+    const desiredIndex = Math.max(0, targetPosition - 1);
+
+    // Batch mode: create multiple identical equipment rows differing by Serial Number (and optional Asset Number)
+    if (!editingItem && addMode === 'batch') {
+      if (parsedBatchSerials.length === 0) {
+        setBatchFormError('กรุณากรอกหรือเลือกหมายเลขซีเรียลนัมเบอร์อย่างน้อย 1 รายการ');
+        return;
+      }
+
+      StorageService.addEquipmentTypeOption(cleanType);
+      const updatedCatalog = StorageService.addEquipmentBrandOption(cleanBrand);
+      setCatalog(updatedCatalog);
+
+      const baseTimestamp = Date.now();
+      const batchItems: Equipment[] = parsedBatchSerials.map((sn, idx) => ({
+        id: `eq-${baseTimestamp}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        projectId,
+        systemType: (form.systemType as SystemType) || 'CCTV',
+        deviceType: cleanType,
+        brand: cleanBrand,
+        model: form.model?.trim() || '',
+        details: cleanedDetails,
+        serialNumber: sn,
+        beforeImage: form.beforeImage || '',
+        afterImage: form.afterImage || '',
+        assetNumber: resolveBatchAssetNumber(idx),
+        location: form.location?.trim() || '',
+        status: (form.status as CommissionStatus) || 'Pending',
+        notes: cleanedDetails ? form.notes?.trim() || '' : '',
+      }));
+
+      StorageService.insertEquipmentBatchAt(projectId, batchItems, desiredIndex);
+      batchItems.forEach((eq) => {
+        if (eq.serialNumber) {
+          StorageService.assignSerialToEquipment(
+            projectId,
+            eq.serialNumber,
+            eq.id,
+            eq.deviceType
+          );
+        }
+      });
+
+      setIsModalOpen(false);
+      setInsertContext(null);
+      resetBatchInputs();
+      if (batchItems[0]) {
+        flashMovedRow(batchItems[0].id);
+      }
+      onRefresh();
+      return;
+    }
 
     // Ensure selected type & brand stay registered in catalog
     StorageService.addEquipmentTypeOption(cleanType);
     const updatedCatalog = StorageService.addEquipmentBrandOption(cleanBrand);
     setCatalog(updatedCatalog);
 
-    const cleanedDetails = form.details?.trim() || '';
     const newItem: Equipment = {
       id: editingItem ? editingItem.id : `eq-${Date.now()}`,
       projectId,
@@ -579,7 +792,6 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       notes: cleanedDetails ? form.notes?.trim() || '' : '',
     };
 
-    const desiredIndex = Math.max(0, targetPosition - 1);
     StorageService.insertEquipmentAt(projectId, newItem, desiredIndex);
     if (newItem.serialNumber) {
       StorageService.assignSerialToEquipment(
@@ -729,11 +941,22 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             <span>รายงาน A4 แนวตั้ง</span>
           </button>
 
+          {/* Batch Add CTA: Multiple Identical Products with Different S/N */}
+          <button
+            type="button"
+            onClick={() => handleOpenAdd('batch')}
+            className="px-3.5 py-2 rounded-xl text-xs font-medium bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border border-indigo-200/90 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            title="เพิ่มอุปกรณ์สินค้าเดียวกันหลายจำนวนพร้อมกัน โดยกรอกเฉพาะซีเรียลนัมเบอร์ที่ต่างกัน"
+          >
+            <Layers className="w-3.5 h-3.5 text-indigo-600" />
+            <span>เพิ่มหลายรายการ (S/N)</span>
+          </button>
+
           {/* Primary CTA: Add Equipment */}
           <button
             type="button"
-            onClick={handleOpenAdd}
-            className="px-4 py-2 rounded-xl text-xs font-medium bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm shadow-blue-600/20"
+            onClick={() => handleOpenAdd('single')}
+            className="px-4 py-2 rounded-xl text-xs font-medium bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-sm shadow-blue-600/20 whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>เพิ่มอุปกรณ์สินค้า</span>
@@ -1447,13 +1670,57 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         title={
           editingItem
             ? 'แก้ไขข้อมูลอุปกรณ์สินค้า'
+            : addMode === 'batch'
+            ? insertContext
+              ? `แทรกอุปกรณ์หลายรายการพร้อมกัน (เริ่มลำดับที่ ${targetPosition})`
+              : 'เพิ่มอุปกรณ์สินค้าหลายรายการพร้อมกัน (สินค้าเดียวกัน ต่าง S/N)'
             : insertContext
             ? `แทรกอุปกรณ์สินค้าใหม่ (ลำดับที่ ${targetPosition})`
             : 'เพิ่มข้อมูลอุปกรณ์สินค้าในโครงการ'
         }
-        subtitle="เลือกประเภทอุปกรณ์และยี่ห้ออุปกรณ์ (เพิ่ม/ลบตัวเลือกได้) พร้อมรายละเอียด ซีเรียลนัมเบอร์ รูปก่อน–หลังติดตั้ง และเลขครุภัณฑ์"
+        subtitle={
+          !editingItem && addMode === 'batch'
+            ? 'กรอกข้อมูลสินค้าเพียงครั้งเดียว แล้ววาง/เลือกหมายเลขซีเรียลนัมเบอร์ทั้งหมดเพื่อสร้างหลายแถวพร้อมกัน'
+            : 'เลือกประเภทอุปกรณ์และยี่ห้ออุปกรณ์ (เพิ่ม/ลบตัวเลือกได้) พร้อมรายละเอียด ซีเรียลนัมเบอร์ รูปก่อน–หลังติดตั้ง และเลขครุภัณฑ์'
+        }
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-slate-800">
+          {/* โหมดการเพิ่ม: 1 รายการ vs หลายรายการพร้อมกัน (เฉพาะตอนเพิ่มใหม่) */}
+          {!editingItem && (
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMode('single');
+                  setBatchFormError('');
+                }}
+                className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  addMode === 'single'
+                    ? 'bg-white text-blue-700 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>เพิ่ม 1 รายการ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddMode('batch');
+                  setBatchFormError('');
+                }}
+                className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  addMode === 'batch'
+                    ? 'bg-white text-indigo-700 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>เพิ่มหลายรายการพร้อมกัน (ต่าง S/N)</span>
+              </button>
+            </div>
+          )}
+
           {/* ตำแหน่งลำดับในตาราง (แทรกหรือย้ายลำดับได้) */}
           <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1762,79 +2029,432 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           </div>
 
           {/* 5. หมายเลขซีเรียลนัมเบอร์ & 8. หมายเลขครุภัณฑ์ */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-bold text-slate-800">
-                  5. หมายเลขซีเรียลนัมเบอร์ (S/N)
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setIsSerialPoolOpen(true)}
-                  className="text-[11px] font-semibold text-blue-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Barcode className="w-3.5 h-3.5" />
-                  <span>คลัง S/N ({availableSerialsInPool.length})</span>
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                {availableSerialsInPool.length > 0 && (
-                  <select
-                    onChange={(e) => {
-                      if (!e.target.value) return;
-                      const found = availableSerialsInPool.find(
-                        (s) => s.serialNumber === e.target.value
-                      );
-                      if (found) handleSelectSerialFromPool(found);
+          {!editingItem && addMode === 'batch' ? (
+            <div className="p-3.5 bg-indigo-50/50 border border-indigo-200/90 rounded-xl space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                    <Layers className="w-4 h-4 text-indigo-600" />
+                    <span>
+                      5. รายการหมายเลขซีเรียลนัมเบอร์ทั้งหมด (1 บรรทัด = 1 อุปกรณ์){' '}
+                      <span className="text-rose-500">*</span>
+                    </span>
+                  </label>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    วางหลายบรรทัด สแกนบาร์โค้ดต่อเนื่อง หรือคั่นด้วยเครื่องหมายจุลภาค (,) · ระบบจะสร้างแถวให้ครบตามจำนวน S/N
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {availableSerialsInPool.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPoolBatchPicker((prev) => !prev);
+                        setShowSeqGenerator(false);
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Barcode className="w-3.5 h-3.5" />
+                      <span>เลือกจากคลัง S/N ({availableSerialsInPool.length})</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowSeqGenerator((prev) => !prev);
+                      setShowPoolBatchPicker(false);
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs bg-emerald-50 border border-emerald-300 rounded-lg text-emerald-900 font-semibold cursor-pointer"
-                    defaultValue=""
+                    className="px-2.5 py-1 text-[11px] font-semibold text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 rounded-lg inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <option value="" disabled>
-                      เลือก S/N จากคลัง ({availableSerialsInPool.length} รายการ)...
-                    </option>
-                    {availableSerialsInPool.map((s) => (
-                      <option key={s.id} value={s.serialNumber}>
-                        {s.serialNumber} {s.brand ? `[${s.brand} ${s.model || ''}]` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>สร้าง S/N เรียงเลข</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Multi-Select Picker from Serial Pool */}
+              {showPoolBatchPicker && availableSerialsInPool.length > 0 && (
+                <div className="p-3 bg-white border border-emerald-200 rounded-lg space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-emerald-900">
+                      เลือกซีเรียลจากคลังที่พร้อมใช้งาน ({selectedPoolSerials.length}/{availableSerialsInPool.length})
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedPoolSerials.length === availableSerialsInPool.length) {
+                            setSelectedPoolSerials([]);
+                          } else {
+                            setSelectedPoolSerials(
+                              availableSerialsInPool.map((s) => s.serialNumber)
+                            );
+                          }
+                        }}
+                        className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        {selectedPoolSerials.length === availableSerialsInPool.length
+                          ? 'ยกเลิกเลือกทั้งหมด'
+                          : 'เลือกทั้งหมด'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedPoolSerials.length === 0}
+                        onClick={handleAppendSelectedPoolSerials}
+                        className="px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-md cursor-pointer whitespace-nowrap"
+                      >
+                        เพิ่มที่เลือก ({selectedPoolSerials.length})
+                      </button>
+                    </div>
+                  </div>
+                  <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {availableSerialsInPool.map((s) => {
+                      const checked = selectedPoolSerials.includes(s.serialNumber);
+                      return (
+                        <label
+                          key={s.id}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-[11px] cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-semibold'
+                              : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100/70'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedPoolSerials((prev) =>
+                                prev.includes(s.serialNumber)
+                                  ? prev.filter((item) => item !== s.serialNumber)
+                                  : [...prev, s.serialNumber]
+                              )
+                            }
+                            className="rounded accent-emerald-600 cursor-pointer"
+                          />
+                          <span className="font-mono truncate">{s.serialNumber}</span>
+                          {s.brand && (
+                            <span className="text-[10px] text-slate-500 truncate ml-auto">
+                              {s.brand} {s.model || ''}
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Sequential S/N Auto-Generator */}
+              {showSeqGenerator && (
+                <div className="p-3 bg-white border border-indigo-200 rounded-lg space-y-2.5">
+                  <div className="text-[11px] font-semibold text-indigo-900">
+                    สร้างชุดหมายเลข S/N เรียงลำดับอัตโนมัติ
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                        คำนำหน้า (Prefix)
+                      </label>
+                      <input
+                        type="text"
+                        value={seqPrefix}
+                        onChange={(e) => setSeqPrefix(e.target.value)}
+                        placeholder="เช่น SN-CAM-"
+                        className="w-full px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:border-indigo-500 focus:outline-hidden"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                        เลขเริ่มต้น
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={seqStart}
+                        onChange={(e) => setSeqStart(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:border-indigo-500 focus:outline-hidden tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                        จำนวนหลักเลข
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={8}
+                        value={seqPad}
+                        onChange={(e) => setSeqPad(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:border-indigo-500 focus:outline-hidden tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                        จำนวน (ตัว)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={seqQty}
+                        onChange={(e) => setSeqQty(Number(e.target.value))}
+                        className="w-full px-2 py-1.5 text-xs font-mono border border-slate-300 rounded-md focus:border-indigo-500 focus:outline-hidden tabular-nums"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] font-mono text-slate-500">
+                      ตัวอย่าง: {seqPrefix}
+                      {String(Math.max(0, seqStart)).padStart(Math.max(1, seqPad), '0')} ..{' '}
+                      {seqPrefix}
+                      {String(
+                        Math.max(0, seqStart) + Math.max(1, Math.min(200, seqQty || 1)) - 1
+                      ).padStart(Math.max(1, seqPad), '0')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleGenerateSequenceSerials}
+                      className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold rounded-md cursor-pointer whitespace-nowrap"
+                    >
+                      สร้างใส่ช่องด้านล่าง
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Multiline Serial Number Textarea */}
+              <div>
+                <textarea
+                  rows={5}
+                  placeholder={`SN-HKV-882001\nSN-HKV-882002\nSN-HKV-882003\nSN-HKV-882004`}
+                  value={batchSerialText}
+                  onChange={(e) => {
+                    setBatchSerialText(e.target.value);
+                    if (batchFormError) setBatchFormError('');
+                  }}
+                  className="w-full px-3 py-2 text-xs font-mono font-semibold bg-white border border-indigo-200 rounded-lg focus:border-indigo-600 focus:outline-hidden leading-relaxed"
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-indigo-800 tabular-nums">
+                      ตรวจพบ {parsedBatchSerials.length} รายการ
+                    </span>
+                    {batchDuplicateCount > 0 && (
+                      <>
+                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="text-amber-700 font-medium inline-flex items-center gap-1">
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>ซ้ำในช่องนี้ {batchDuplicateCount} รายการ</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleDeduplicateBatchSerials}
+                          className="text-blue-700 hover:underline font-semibold cursor-pointer"
+                        >
+                          ตัดรายการซ้ำ
+                        </button>
+                      </>
+                    )}
+                    {batchExistingInTableCount > 0 && (
+                      <>
+                        <span className="text-slate-300" aria-hidden="true">·</span>
+                        <span className="text-amber-700 font-medium tabular-nums">
+                          มี S/N ซ้ำกับในตารางแล้ว {batchExistingInTableCount} รายการ
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {batchSerialText.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setBatchSerialText('')}
+                      className="text-slate-500 hover:text-rose-600 underline cursor-pointer"
+                    >
+                      ล้างรายการ S/N
+                    </button>
+                  )}
+                </div>
+
+                {batchFormError && (
+                  <div className="mt-2 px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-[11px] font-medium flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{batchFormError}</span>
+                  </div>
                 )}
+              </div>
+
+              {/* 8. หมายเลขครุภัณฑ์ (ตัวเลือกสำหรับโหมดเพิ่มหลายรายการ) */}
+              <div className="pt-2.5 border-t border-indigo-200/70 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-800 inline-flex items-center gap-1">
+                    <Tag className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>8. หมายเลขครุภัณฑ์ (สำหรับชุดนี้)</span>
+                  </label>
+
+                  <div className="flex items-center gap-1 text-[11px]">
+                    {(
+                      [
+                        { id: 'none', label: 'ไม่ระบุ' },
+                        { id: 'auto', label: 'รันเลขอัตโนมัติ' },
+                        { id: 'list', label: 'กรอกทีละบรรทัด' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBatchAssetMode(opt.id)}
+                        className={`px-2 py-0.5 rounded-md font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                          batchAssetMode === opt.id
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {batchAssetMode === 'auto' && (
+                  <div className="space-y-1">
+                    <input
+                      type="text"
+                      placeholder="เลขครุภัณฑ์เริ่มต้น เช่น AST-CCTV-69001 (ระบบจะรัน 69001, 69002, ... ให้อัตโนมัติ)"
+                      value={batchAssetStart}
+                      onChange={(e) => setBatchAssetStart(e.target.value)}
+                      className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:border-indigo-600 focus:outline-hidden font-mono"
+                    />
+                    {batchAssetStart.trim() && parsedBatchSerials.length > 0 && (
+                      <div className="text-[11px] font-mono text-indigo-700">
+                        ตัวอย่างเลขครุภัณฑ์: {resolveBatchAssetNumber(0)}
+                        {parsedBatchSerials.length > 1
+                          ? ` ถึง ${resolveBatchAssetNumber(parsedBatchSerials.length - 1)}`
+                          : ''}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {batchAssetMode === 'list' && (
+                  <textarea
+                    rows={3}
+                    placeholder={`วางเลขครุภัณฑ์ทีละบรรทัดให้ตรงกับลำดับ S/N ด้านบน\nAST-CCTV-69001\nAST-CCTV-69002`}
+                    value={batchAssetText}
+                    onChange={(e) => setBatchAssetText(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:border-indigo-600 focus:outline-hidden"
+                  />
+                )}
+              </div>
+
+              {/* Quick Preview of First Items */}
+              {parsedBatchSerials.length > 0 && (
+                <div className="p-2.5 bg-white border border-indigo-100 rounded-lg text-[11px] space-y-1">
+                  <div className="font-semibold text-slate-700 tabular-nums">
+                    ตัวอย่างรายการที่จะเพิ่ม ({parsedBatchSerials.length} รายการ · เริ่มที่ลำดับที่ {targetPosition})
+                  </div>
+                  <div className="space-y-0.5 font-mono text-[10px] text-slate-600">
+                    {parsedBatchSerials.slice(0, 3).map((sn, i) => {
+                      const asset = resolveBatchAssetNumber(i);
+                      return (
+                        <div key={`${sn}-${i}`} className="flex items-center gap-2 truncate">
+                          <span className="text-blue-600 font-semibold tabular-nums">
+                            #{targetPosition + i}
+                          </span>
+                          <span className="text-slate-900 font-semibold">{sn}</span>
+                          {asset && (
+                            <span className="text-indigo-700">· ครุภัณฑ์: {asset}</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {parsedBatchSerials.length > 3 && (
+                      <div className="text-slate-400">
+                        ... และอีก {parsedBatchSerials.length - 3} รายการ
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-slate-800">
+                    5. หมายเลขซีเรียลนัมเบอร์ (S/N)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setIsSerialPoolOpen(true)}
+                    className="text-[11px] font-semibold text-blue-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Barcode className="w-3.5 h-3.5" />
+                    <span>คลัง S/N ({availableSerialsInPool.length})</span>
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {availableSerialsInPool.length > 0 && (
+                    <select
+                      onChange={(e) => {
+                        if (!e.target.value) return;
+                        const found = availableSerialsInPool.find(
+                          (s) => s.serialNumber === e.target.value
+                        );
+                        if (found) handleSelectSerialFromPool(found);
+                      }}
+                      className="w-full px-2.5 py-1.5 text-xs bg-emerald-50 border border-emerald-300 rounded-lg text-emerald-900 font-semibold cursor-pointer"
+                      defaultValue=""
+                    >
+                      <option value="" disabled>
+                        เลือก S/N จากคลัง ({availableSerialsInPool.length} รายการ)...
+                      </option>
+                      {availableSerialsInPool.map((s) => (
+                        <option key={s.id} value={s.serialNumber}>
+                          {s.serialNumber} {s.brand ? `[${s.brand} ${s.model || ''}]` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <input
+                    type="text"
+                    placeholder="ระบุหมายเลข Serial Number"
+                    value={form.serialNumber || ''}
+                    onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-hidden font-mono font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-slate-800 inline-flex items-center gap-1">
+                    <Tag className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>8. หมายเลขครุภัณฑ์</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-indigo-700 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showAssetNumber}
+                      onChange={(e) => setShowAssetNumber(e.target.checked)}
+                      className="rounded text-indigo-600"
+                    />
+                    <span>แสดงในตาราง/รายงาน</span>
+                  </label>
+                </div>
                 <input
                   type="text"
-                  placeholder="ระบุหมายเลข Serial Number"
-                  value={form.serialNumber || ''}
-                  onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-hidden font-mono font-semibold"
+                  placeholder="เช่น AST-CCTV-69001 (เว้นว่างได้)"
+                  value={form.assetNumber || ''}
+                  onChange={(e) => setForm({ ...form, assetNumber: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:border-indigo-600 focus:outline-hidden font-mono"
                 />
               </div>
             </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-bold text-slate-800 inline-flex items-center gap-1">
-                  <Tag className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>8. หมายเลขครุภัณฑ์</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-indigo-700 font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showAssetNumber}
-                    onChange={(e) => setShowAssetNumber(e.target.checked)}
-                    className="rounded text-indigo-600"
-                  />
-                  <span>แสดงในตาราง/รายงาน</span>
-                </label>
-              </div>
-              <input
-                type="text"
-                placeholder="เช่น AST-CCTV-69001 (เว้นว่างได้)"
-                value={form.assetNumber || ''}
-                onChange={(e) => setForm({ ...form, assetNumber: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:border-indigo-600 focus:outline-hidden font-mono"
-              />
-            </div>
-          </div>
+          )}
 
           {/* 6. รูปอุปกรณ์ก่อนการติดตั้ง & 7. รูปอุปกรณ์หลังการติดตั้ง */}
           <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
@@ -1971,10 +2591,15 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg cursor-pointer"
+              disabled={!editingItem && addMode === 'batch' && parsedBatchSerials.length === 0}
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg cursor-pointer tabular-nums"
             >
               {editingItem
                 ? 'บันทึกการแก้ไข'
+                : addMode === 'batch'
+                ? insertContext
+                  ? `แทรกทั้งหมด ${parsedBatchSerials.length} รายการ (เริ่มลำดับที่ ${targetPosition})`
+                  : `บันทึกทั้งหมด ${parsedBatchSerials.length} รายการ`
                 : insertContext
                 ? `แทรกไว้ที่ลำดับที่ ${targetPosition}`
                 : 'บันทึกอุปกรณ์สินค้า'}

@@ -738,6 +738,30 @@ export const StorageService = {
       );
     }
   },
+  insertEquipmentBatchAt(projectId: string, items: Equipment[], targetIndex: number) {
+    if (!items.length) return;
+    const all = this.getEquipment();
+    const newIdSet = new Set(items.map((i) => i.id));
+    const otherItems = all.filter((i) => i.projectId !== projectId);
+    const projectItems = all.filter(
+      (i) => i.projectId === projectId && !newIdSet.has(i.id)
+    );
+    const safeIndex = Math.max(0, Math.min(targetIndex, projectItems.length));
+    projectItems.splice(safeIndex, 0, ...items);
+    const reindexed = projectItems.map((eq, idx) => ({
+      ...eq,
+      sortOrder: idx,
+    }));
+    setItem(KEYS.EQUIPMENT, [...otherItems, ...reindexed]);
+    if (auth.currentUser) {
+      const insertedSlice = reindexed.slice(safeIndex, safeIndex + items.length);
+      insertedSlice.forEach((eq) => {
+        syncEquipmentToFirestore(eq).catch((err) =>
+          console.error('Background Firestore batch equipment sync error:', err)
+        );
+      });
+    }
+  },
   reorderEquipment(projectId: string, itemId: string, targetIndex: number) {
     const all = this.getEquipment();
     const otherItems = all.filter((i) => i.projectId !== projectId);
