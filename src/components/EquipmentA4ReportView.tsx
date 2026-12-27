@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Printer,
@@ -7,6 +7,7 @@ import {
   Image as ImageIcon,
   FileCheck2,
   Camera,
+  MapPin,
 } from 'lucide-react';
 import { Equipment, Project } from '../types';
 import {
@@ -26,12 +27,22 @@ import {
   loadSavedReportFontScale,
   loadSavedReportImageScale,
 } from './ReportScaleControls';
+import {
+  extractLocationOptions,
+  filterEquipmentByLocation,
+  groupEquipmentByLocation,
+  groupItemsByLocation,
+  normalizeLocationKey,
+  getLocationLabel,
+} from '../utils/equipmentLocation';
 
 interface EquipmentA4ReportViewProps {
   project: Project;
   equipmentList: Equipment[];
   initialShowAssetNumber: boolean;
   initialShowPhotos?: boolean;
+  initialLocationFilter?: string;
+  initialGroupByLocation?: boolean;
   onBack: () => void;
 }
 
@@ -40,6 +51,22 @@ type ImageFitMode = 'contain' | 'cover';
 interface IndexedEquipment {
   item: Equipment;
   itemNumber: number;
+  locationKey: string;
+  locationLabel: string;
+}
+
+interface TablePageData {
+  entries: IndexedEquipment[];
+  locationBanner?: {
+    label: string;
+    totalInLocation: number;
+    isContinuation: boolean;
+  };
+}
+
+interface PhotoPageData {
+  entries: IndexedEquipment[];
+  locationLabel?: string;
 }
 
 export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
@@ -47,8 +74,13 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
   equipmentList,
   initialShowAssetNumber,
   initialShowPhotos = true,
+  initialLocationFilter = 'ALL',
+  initialGroupByLocation = false,
   onBack,
 }) => {
+  const [selectedLocation, setSelectedLocation] = useState<string>(initialLocationFilter || 'ALL');
+  const [groupByLocation, setGroupByLocation] = useState<boolean>(Boolean(initialGroupByLocation));
+  const [pageBreakByLocation, setPageBreakByLocation] = useState<boolean>(true);
   const [showPhotos, setShowPhotos] = useState<boolean>(initialShowPhotos);
   const [photoReportConfig, setPhotoReportConfig] = useState<EquipmentPhotoReportConfig>(
     loadEquipmentPhotoReportConfig
@@ -144,23 +176,90 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     day: 'numeric',
   });
 
-  // Preserve original 1-based item numbering so photo pages always match table row numbers
-  const indexedEquipment = useMemo<IndexedEquipment[]>(
-    () => equipmentList.map((item, idx) => ({ item, itemNumber: idx + 1 })),
+  const locationOptions = useMemo(
+    () => extractLocationOptions(equipmentList),
     [equipmentList]
   );
 
-  // Part 1: Equipment Inventory Table pages (no embedded photos)
-  const tablePages = useMemo(() => {
-    if (indexedEquipment.length === 0) {
-      return [[] as IndexedEquipment[]];
+  useEffect(() => {
+    if (
+      selectedLocation !== 'ALL' &&
+      !locationOptions.some((opt) => opt.key === selectedLocation)
+    ) {
+      setSelectedLocation('ALL');
     }
-    const result: IndexedEquipment[][] = [];
+  }, [selectedLocation, locationOptions]);
+
+  const isGroupedAllMode = selectedLocation === 'ALL' && groupByLocation;
+  const activeLocationLabel =
+    selectedLocation !== 'ALL' ? getLocationLabel(selectedLocation) : null;
+
+  const activeEquipment = useMemo(() => {
+    if (selectedLocation !== 'ALL') {
+      return filterEquipmentByLocation(equipmentList, selectedLocation);
+    }
+    if (groupByLocation) {
+      return groupEquipmentByLocation(equipmentList).flatMap((g) => g.items);
+    }
+    return equipmentList;
+  }, [equipmentList, selectedLocation, groupByLocation]);
+
+  const locationCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    locationOptions.forEach((opt) => map.set(opt.key, opt.count));
+    return map;
+  }, [locationOptions]);
+
+  // Preserve consistent 1-based item numbering so photo pages always match table row numbers
+  const indexedEquipment = useMemo<IndexedEquipment[]>(
+    () =>
+      activeEquipment.map((item, idx) => {
+        const locationKey = normalizeLocationKey(item.location);
+        return {
+          item,
+          itemNumber: idx + 1,
+          locationKey,
+          locationLabel: getLocationLabel(locationKey),
+        };
+      }),
+    [activeEquipment]
+  );
+
+  // Part 1: Equipment Inventory Table pages (no embedded photos)
+  const tablePages = useMemo<TablePageData[]>(() => {
+    if (indexedEquipment.length === 0) {
+      return [{ entries: [] }];
+    }
+
+    if (isGroupedAllMode && pageBreakByLocation) {
+      const grouped = groupItemsByLocation<IndexedEquipment>(
+        indexedEquipment,
+        (entry) => entry.item.location
+      );
+      const pages: TablePageData[] = [];
+      grouped.forEach((group) => {
+        for (let i = 0; i < group.items.length; i += tableItemsPerPage) {
+          pages.push({
+            entries: group.items.slice(i, i + tableItemsPerPage),
+            locationBanner: {
+              label: group.label,
+              totalInLocation: group.items.length,
+              isContinuation: i > 0,
+            },
+          });
+        }
+      });
+      return pages.length > 0 ? pages : [{ entries: [] }];
+    }
+
+    const result: TablePageData[] = [];
     for (let i = 0; i < indexedEquipment.length; i += tableItemsPerPage) {
-      result.push(indexedEquipment.slice(i, i + tableItemsPerPage));
+      result.push({
+        entries: indexedEquipment.slice(i, i + tableItemsPerPage),
+      });
     }
     return result;
-  }, [indexedEquipment, tableItemsPerPage]);
+  }, [indexedEquipment, tableItemsPerPage, isGroupedAllMode, pageBreakByLocation]);
 
   // Items eligible for Part 2: Separate Photo Pages (Before &/or After Installation)
   const photoEntries = useMemo(() => {
@@ -173,26 +272,60 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     return indexedEquipment;
   }, [indexedEquipment, effectiveShowPhotos, onlyItemsWithPhotos, photoReportConfig]);
 
-  const photoPages = useMemo(() => {
-    if (!effectiveShowPhotos || equipmentList.length === 0) {
-      return [] as IndexedEquipment[][];
+  const photoPages = useMemo<PhotoPageData[]>(() => {
+    if (!effectiveShowPhotos || activeEquipment.length === 0) {
+      return [];
     }
     if (photoEntries.length === 0) {
-      return [[] as IndexedEquipment[]];
+      return [
+        {
+          entries: [],
+          locationLabel: activeLocationLabel || undefined,
+        },
+      ];
     }
-    const result: IndexedEquipment[][] = [];
+
+    if (isGroupedAllMode && pageBreakByLocation) {
+      const grouped = groupItemsByLocation<IndexedEquipment>(
+        photoEntries,
+        (entry) => entry.item.location
+      );
+      const pages: PhotoPageData[] = [];
+      grouped.forEach((group) => {
+        for (let i = 0; i < group.items.length; i += photoItemsPerPage) {
+          pages.push({
+            entries: group.items.slice(i, i + photoItemsPerPage),
+            locationLabel: group.label,
+          });
+        }
+      });
+      return pages;
+    }
+
+    const result: PhotoPageData[] = [];
     for (let i = 0; i < photoEntries.length; i += photoItemsPerPage) {
-      result.push(photoEntries.slice(i, i + photoItemsPerPage));
+      result.push({
+        entries: photoEntries.slice(i, i + photoItemsPerPage),
+        locationLabel: activeLocationLabel || undefined,
+      });
     }
     return result;
-  }, [effectiveShowPhotos, equipmentList.length, photoEntries, photoItemsPerPage]);
+  }, [
+    effectiveShowPhotos,
+    activeEquipment.length,
+    photoEntries,
+    photoItemsPerPage,
+    isGroupedAllMode,
+    pageBreakByLocation,
+    activeLocationLabel,
+  ]);
 
   const totalPages = tablePages.length + photoPages.length;
   const photoStartPageNumber = tablePages.length + 1;
   const photoCountWithImages = useMemo(
     () =>
-      equipmentList.filter((e) => hasSelectedEquipmentPhoto(e, photoReportConfig)).length,
-    [equipmentList, photoReportConfig]
+      activeEquipment.filter((e) => hasSelectedEquipmentPhoto(e, photoReportConfig)).length,
+    [activeEquipment, photoReportConfig]
   );
 
   const photoSectionTitle = useMemo(
@@ -274,7 +407,12 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                 รายงานอุปกรณ์สินค้า (A4 แนวตั้ง)
               </div>
               <div className="text-[11px] text-slate-500 tabular-nums">
-                ทั้งหมด {equipmentList.length} รายการ · ตาราง {tablePages.length} หน้า
+                {activeLocationLabel
+                  ? `พื้นที่ติดตั้ง: ${activeLocationLabel} · `
+                  : isGroupedAllMode
+                  ? `แยกตามพื้นที่ติดตั้ง (${locationOptions.length} พื้นที่) · `
+                  : ''}
+                ทั้งหมด {activeEquipment.length} รายการ · ตาราง {tablePages.length} หน้า
                 {effectiveShowPhotos
                   ? ` + หน้ารูปภาพ ${photoPages.length} หน้า (รวม ${totalPages} หน้า)`
                   : ` (ไม่รวมหน้ารูปภาพ · รวม ${totalPages} หน้า)`}
@@ -296,6 +434,53 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
         {/* Report Formatting Options Bar */}
         <div className="bg-slate-50 border-t border-slate-200">
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            {/* Installation Area Filter & Grouping Controls */}
+            {locationOptions.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 bg-teal-50/70 border border-teal-200 rounded-lg px-2.5 py-1">
+                <span className="font-semibold text-teal-900 inline-flex items-center gap-1 whitespace-nowrap">
+                  <MapPin className="w-3.5 h-3.5 text-teal-600" />
+                  <span>พื้นที่ติดตั้ง:</span>
+                </span>
+                <select
+                  value={selectedLocation}
+                  onChange={(e) => setSelectedLocation(e.target.value)}
+                  className="px-2 py-0.5 bg-white border border-teal-200 rounded-md text-xs font-medium text-slate-800 cursor-pointer max-w-[210px]"
+                >
+                  <option value="ALL">ทุกพื้นที่ติดตั้ง ({equipmentList.length})</option>
+                  {locationOptions.map((loc) => (
+                    <option key={loc.key} value={loc.key}>
+                      {loc.label} ({loc.count})
+                    </option>
+                  ))}
+                </select>
+
+                {selectedLocation === 'ALL' && (
+                  <>
+                    <label className="inline-flex items-center gap-1.5 text-teal-900 font-medium cursor-pointer whitespace-nowrap select-none">
+                      <input
+                        type="checkbox"
+                        checked={groupByLocation}
+                        onChange={(e) => setGroupByLocation(e.target.checked)}
+                        className="rounded accent-teal-600 cursor-pointer"
+                      />
+                      <span>แยกตามพื้นที่ติดตั้ง</span>
+                    </label>
+                    {groupByLocation && (
+                      <label className="inline-flex items-center gap-1.5 text-teal-800 font-medium cursor-pointer whitespace-nowrap select-none">
+                        <input
+                          type="checkbox"
+                          checked={pageBreakByLocation}
+                          onChange={(e) => setPageBreakByLocation(e.target.checked)}
+                          className="rounded accent-teal-600 cursor-pointer"
+                        />
+                        <span>ขึ้นหน้าใหม่ทุกพื้นที่</span>
+                      </label>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Table Rows per A4 Page */}
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-600 whitespace-nowrap">รายการตาราง / หน้า:</span>
@@ -563,10 +748,12 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
         {/* =================================================================
             PART 1: EQUIPMENT INVENTORY TABLE PAGES (NO EMBEDDED PHOTOS)
             ================================================================= */}
-        {tablePages.map((pageEntries, pageIndex) => {
+        {tablePages.map((pageData, pageIndex) => {
+          const pageEntries = pageData.entries;
           const currentPageNumber = pageIndex + 1;
           const isFirstPage = pageIndex === 0;
           const isLastDocumentPage = currentPageNumber === totalPages;
+          const tableColCount = showAssetNumber ? 8 : 7;
 
           return (
             <section
@@ -585,6 +772,11 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </div>
                         <p className="text-[10px] text-slate-500 mt-0.5">
                           ส่วนที่ 1: ตารางรายการอุปกรณ์สินค้าในโครงการ (A4 Portrait)
+                          {activeLocationLabel
+                            ? ` · เฉพาะพื้นที่ติดตั้ง: ${activeLocationLabel}`
+                            : isGroupedAllMode
+                            ? ` · จัดกลุ่มตามพื้นที่ติดตั้ง (${locationOptions.length} พื้นที่)`
+                            : ''}
                           {effectiveShowPhotos && photoPages.length > 0
                             ? ` · รูปภาพอุปกรณ์แยกแสดงหน้า ${photoStartPageNumber}${
                                 totalPages > photoStartPageNumber ? `–${totalPages}` : ''
@@ -598,12 +790,12 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </div>
                         <div className="text-slate-600 mt-0.5">วันที่ออกรายงาน: {todayThai}</div>
                         <div className="font-semibold text-slate-800 mt-0.5 tabular-nums">
-                          รวม {equipmentList.length} รายการ ({totalPages} หน้า)
+                          รวม {activeEquipment.length} รายการ ({totalPages} หน้า)
                         </div>
                       </div>
                     </div>
 
-                    {/* 4 Core Project Info Fields */}
+                    {/* 4 Core Project Info Fields (+ Selected Installation Area if filtered) */}
                     <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 bg-slate-50 border border-slate-300 rounded-md px-3 py-2 text-[10.5px]">
                       <div className="col-span-2 flex items-baseline gap-1.5 border-b border-slate-200 pb-1">
                         <span className="font-bold text-slate-600 shrink-0">ชื่อโครงการ:</span>
@@ -619,6 +811,16 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                             : '-'}
                         </span>
                       </div>
+                      {activeLocationLabel && (
+                        <div className="col-span-2 flex items-baseline gap-1.5 pt-0.5 border-t border-slate-200/80">
+                          <span className="font-bold text-teal-800 print:text-slate-800 shrink-0">
+                            พื้นที่ติดตั้งที่แสดงในรายงาน:
+                          </span>
+                          <span className="font-bold text-teal-950 print:text-slate-950">
+                            {activeLocationLabel} ({activeEquipment.length} รายการ)
+                          </span>
+                        </div>
+                      )}
                       <div className="flex items-baseline gap-1.5">
                         <span className="font-bold text-slate-600 shrink-0">ผู้ดำเนินงานโครงการ:</span>
                         <span className="font-medium text-slate-900">
@@ -638,7 +840,8 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                 ) : (
                   <header className="mb-2.5 pb-1.5 border-b border-slate-900 flex items-center justify-between text-[10.5px]">
                     <div className="font-bold text-slate-900 truncate pr-4">
-                      {reportTitle} (ส่วนที่ 1: ตารางรายการอุปกรณ์) —{' '}
+                      {reportTitle} (ส่วนที่ 1: ตารางรายการอุปกรณ์
+                      {activeLocationLabel ? ` · พื้นที่: ${activeLocationLabel}` : ''}) —{' '}
                       <span className="font-normal text-slate-700">{project.projectName}</span>
                     </div>
                     <div className="font-mono text-slate-600 shrink-0 tabular-nums">
@@ -647,11 +850,27 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                   </header>
                 )}
 
+                {/* Per-Area Page Banner when Grouped with Page Break per Location */}
+                {pageData.locationBanner && (
+                  <div className="mb-2 px-3 py-1.5 bg-teal-50 print:bg-slate-100 border border-teal-300 print:border-slate-400 rounded-md flex items-center justify-between text-[10.5px]">
+                    <div className="flex items-center gap-1.5 font-bold text-teal-950 print:text-slate-950">
+                      <MapPin className="w-3.5 h-3.5 text-teal-700 print:text-slate-800 shrink-0" />
+                      <span>
+                        พื้นที่ติดตั้ง: {pageData.locationBanner.label}
+                        {pageData.locationBanner.isContinuation ? ' (ต่อ)' : ''}
+                      </span>
+                    </div>
+                    <span className="font-mono font-semibold text-teal-800 print:text-slate-800 tabular-nums">
+                      รวม {pageData.locationBanner.totalInLocation} รายการในพื้นที่นี้
+                    </span>
+                  </div>
+                )}
+
                 {/* Full-Width Equipment Table (190mm exact width) */}
-                {equipmentList.length === 0 ? (
+                {activeEquipment.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-lg py-16 text-slate-400 text-xs">
                     <ImageIcon className="w-8 h-8 mb-2 opacity-40" />
-                    <span>ยังไม่มีรายการอุปกรณ์สินค้าในโครงการนี้</span>
+                    <span>ยังไม่มีรายการอุปกรณ์สินค้าในพื้นที่ที่เลือก</span>
                   </div>
                 ) : (
                   <table className="w-full border-collapse border border-slate-400 text-[9.5px] table-fixed">
@@ -694,43 +913,65 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                       </tr>
                     </thead>
                     <tbody>
-                      {pageEntries.map(({ item, itemNumber }, idx) => (
-                        <tr
-                          key={item.id}
-                          className={`align-top ${
-                            idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'
-                          }`}
-                        >
-                          <td className="border border-slate-400 py-1.5 px-1 text-center font-mono font-bold text-slate-700 tabular-nums">
-                            {itemNumber}
-                          </td>
-                          <td className="border border-slate-400 py-1.5 px-1.5 font-semibold text-slate-950 break-words leading-snug">
-                            {item.deviceType || '-'}
-                          </td>
-                          <td className="border border-slate-400 py-1.5 px-1.5 font-bold text-blue-900 print:text-slate-950 break-words leading-snug">
-                            {item.brand || '-'}
-                          </td>
-                          <td className="border border-slate-400 py-1.5 px-1.5 font-mono text-slate-900 break-all leading-snug">
-                            {item.model || '-'}
-                          </td>
-                          <td className="border border-slate-400 py-1.5 px-1.5 text-slate-800 leading-snug break-words whitespace-pre-wrap">
-                            {item.details !== undefined
-                              ? item.details || '-'
-                              : item.notes || '-'}
-                          </td>
-                          <td className="border border-slate-400 py-1.5 px-1.5 font-mono font-bold text-slate-950 break-all leading-snug">
-                            {item.serialNumber || '-'}
-                          </td>
-                          <td className="border border-slate-400 py-1.5 px-1.5 text-slate-900 font-medium leading-snug break-words">
-                            {item.location || '-'}
-                          </td>
-                          {showAssetNumber && (
-                            <td className="border border-slate-400 py-1.5 px-1.5 font-mono font-semibold text-indigo-950 print:text-slate-900 break-all leading-snug">
-                              {item.assetNumber || '-'}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                      {pageEntries.map((entry, idx) => {
+                        const { item, itemNumber, locationKey, locationLabel } = entry;
+                        const prevLocationKey =
+                          idx > 0 ? pageEntries[idx - 1].locationKey : null;
+                        const showInlineLocationHeader =
+                          isGroupedAllMode &&
+                          !pageBreakByLocation &&
+                          locationKey !== prevLocationKey;
+
+                        return (
+                          <React.Fragment key={item.id}>
+                            {showInlineLocationHeader && (
+                              <tr className="bg-teal-50 print:bg-slate-100">
+                                <td
+                                  colSpan={tableColCount}
+                                  className="border border-slate-400 py-1 px-2 font-bold text-teal-950 print:text-slate-950 text-[10px]"
+                                >
+                                  พื้นที่ติดตั้ง: {locationLabel} (
+                                  {locationCountMap.get(locationKey) ?? 0} รายการ)
+                                </td>
+                              </tr>
+                            )}
+                            <tr
+                              className={`align-top ${
+                                idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'
+                              }`}
+                            >
+                              <td className="border border-slate-400 py-1.5 px-1 text-center font-mono font-bold text-slate-700 tabular-nums">
+                                {itemNumber}
+                              </td>
+                              <td className="border border-slate-400 py-1.5 px-1.5 font-semibold text-slate-950 break-words leading-snug">
+                                {item.deviceType || '-'}
+                              </td>
+                              <td className="border border-slate-400 py-1.5 px-1.5 font-bold text-blue-900 print:text-slate-950 break-words leading-snug">
+                                {item.brand || '-'}
+                              </td>
+                              <td className="border border-slate-400 py-1.5 px-1.5 font-mono text-slate-900 break-all leading-snug">
+                                {item.model || '-'}
+                              </td>
+                              <td className="border border-slate-400 py-1.5 px-1.5 text-slate-800 leading-snug break-words whitespace-pre-wrap">
+                                {item.details !== undefined
+                                  ? item.details || '-'
+                                  : item.notes || '-'}
+                              </td>
+                              <td className="border border-slate-400 py-1.5 px-1.5 font-mono font-bold text-slate-950 break-all leading-snug">
+                                {item.serialNumber || '-'}
+                              </td>
+                              <td className="border border-slate-400 py-1.5 px-1.5 text-slate-900 font-medium leading-snug break-words">
+                                {item.location || '-'}
+                              </td>
+                              {showAssetNumber && (
+                                <td className="border border-slate-400 py-1.5 px-1.5 font-mono font-semibold text-indigo-950 print:text-slate-900 break-all leading-snug">
+                                  {item.assetNumber || '-'}
+                                </td>
+                              )}
+                            </tr>
+                          </React.Fragment>
+                        );
+                      })}
                     </tbody>
                   </table>
                 )}
@@ -758,7 +999,8 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
             WITH USER-SELECTED EQUIPMENT INFO FIELDS
             ================================================================= */}
         {effectiveShowPhotos &&
-          photoPages.map((pageEntries, photoPageIdx) => {
+          photoPages.map((photoPageData, photoPageIdx) => {
+            const pageEntries = photoPageData.entries;
             const currentPageNumber = tablePages.length + photoPageIdx + 1;
             const isFirstPhotoPage = photoPageIdx === 0;
             const isLastDocumentPage = currentPageNumber === totalPages;
@@ -774,9 +1016,14 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                   {/* Photo Section Header */}
                   {isFirstPhotoPage ? (
                     <header className="mb-2 pb-1.5 border-b-2 border-slate-900 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-1.5 text-slate-900 font-heading font-bold text-[13px] leading-tight">
+                      <div className="flex items-center gap-1.5 text-slate-900 font-heading font-bold text-[13px] leading-tight min-w-0">
                         <Camera className="w-4 h-4 text-blue-700 print:text-slate-900 shrink-0" />
-                        <span>{photoSectionTitle}</span>
+                        <span className="truncate">
+                          {photoSectionTitle}
+                          {photoPageData.locationLabel
+                            ? ` — พื้นที่: ${photoPageData.locationLabel}`
+                            : ''}
+                        </span>
                       </div>
                       <div className="font-mono text-[10px] text-slate-600 shrink-0 tabular-nums">
                         {project.projectCode} · หน้า {currentPageNumber}/{totalPages}
@@ -786,6 +1033,9 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                     <header className="mb-2 pb-1.5 border-b border-slate-900 flex items-center justify-between text-[10.5px]">
                       <div className="font-bold text-slate-900 truncate pr-4">
                         {photoSectionTitle}
+                        {photoPageData.locationLabel
+                          ? ` — พื้นที่: ${photoPageData.locationLabel}`
+                          : ''}
                       </div>
                       <div className="font-mono text-slate-600 shrink-0 tabular-nums">
                         {project.projectCode} · หน้า {currentPageNumber}/{totalPages}

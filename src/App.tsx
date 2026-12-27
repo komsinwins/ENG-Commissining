@@ -126,6 +126,8 @@ export default function App() {
     items: Equipment[];
     showAssetNumber: boolean;
     showPhotos: boolean;
+    initialLocationFilter?: string;
+    initialGroupByLocation?: boolean;
   } | null>(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -419,6 +421,8 @@ export default function App() {
         equipmentList={equipmentA4Report.items}
         initialShowAssetNumber={equipmentA4Report.showAssetNumber}
         initialShowPhotos={equipmentA4Report.showPhotos}
+        initialLocationFilter={equipmentA4Report.initialLocationFilter}
+        initialGroupByLocation={equipmentA4Report.initialGroupByLocation}
         onBack={() => setEquipmentA4Report(null)}
       />
     );
@@ -661,11 +665,13 @@ export default function App() {
                     projectId={activeProjectId}
                     equipmentList={equipmentList}
                     onRefresh={loadAllData}
-                    onOpenA4Report={(items, showAsset, showPhotos) =>
+                    onOpenA4Report={(items, showAsset, showPhotos, options) =>
                       setEquipmentA4Report({
                         items,
                         showAssetNumber: showAsset,
                         showPhotos,
+                        initialLocationFilter: options?.initialLocationFilter,
+                        initialGroupByLocation: options?.initialGroupByLocation,
                       })
                     }
                   />

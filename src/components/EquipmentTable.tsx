@@ -48,6 +48,13 @@ import {
 import { EquipmentPhotoInfoBar } from './EquipmentPhotoInfoBar';
 import { Modal } from './Modal';
 import { SerialNumberManagerModal } from './SerialNumberManagerModal';
+import {
+  UNSPECIFIED_LOCATION_KEY,
+  extractLocationOptions,
+  filterEquipmentByLocation,
+  groupEquipmentByLocation,
+  getLocationLabel,
+} from '../utils/equipmentLocation';
 
 interface EquipmentTableProps {
   projectId: string;
@@ -56,13 +63,18 @@ interface EquipmentTableProps {
   onOpenA4Report: (
     filteredEquipment: Equipment[],
     showAssetNumber: boolean,
-    showPhotos: boolean
+    showPhotos: boolean,
+    options?: {
+      initialLocationFilter?: string;
+      initialGroupByLocation?: boolean;
+    }
   ) => void;
 }
 
 const SHOW_ASSET_STORAGE_KEY = 'commissioning_show_asset_number';
 const SHOW_PHOTOS_STORAGE_KEY = 'commissioning_show_equipment_photos';
 const SHOW_BEFORE_PHOTO_TABLE_STORAGE_KEY = 'commissioning_show_before_photo_in_table';
+const GROUP_BY_LOCATION_STORAGE_KEY = 'commissioning_equipment_group_by_location';
 
 export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   projectId,
@@ -74,6 +86,15 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDeviceType, setSelectedDeviceType] = useState<string>('ALL');
   const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
+  const [selectedLocation, setSelectedLocation] = useState<string>('ALL');
+  const [groupByLocation, setGroupByLocation] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(GROUP_BY_LOCATION_STORAGE_KEY);
+      return saved !== null ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
+  });
 
   // Toggleable 8. Asset Number visibility (persisted)
   const [showAssetNumber, setShowAssetNumber] = useState<boolean>(() => {
@@ -233,6 +254,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     }
   }, [showBeforePhotoInTable]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(GROUP_BY_LOCATION_STORAGE_KEY, JSON.stringify(groupByLocation));
+    } catch {
+      // ignore localStorage errors
+    }
+  }, [groupByLocation]);
+
   // Reload catalog whenever equipmentList refreshes (e.g. after Firebase pull)
   useEffect(() => {
     setCatalog(StorageService.getEquipmentCatalog());
@@ -283,9 +312,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   }, [equipmentList]);
 
   const isFiltered =
-    searchTerm.trim() !== '' || selectedDeviceType !== 'ALL' || selectedBrand !== 'ALL';
+    searchTerm.trim() !== '' ||
+    selectedDeviceType !== 'ALL' ||
+    selectedBrand !== 'ALL' ||
+    selectedLocation !== 'ALL' ||
+    groupByLocation;
 
-  const filteredItems = useMemo(() => {
+  // Filtered by search/type/brand (before installation location filter)
+  const baseFilteredItems = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return equipmentList.filter((item) => {
       const matchSearch =
@@ -306,6 +340,36 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       return matchSearch && matchType && matchBrand;
     });
   }, [equipmentList, searchTerm, selectedDeviceType, selectedBrand]);
+
+  const locationOptions = useMemo(
+    () => extractLocationOptions(baseFilteredItems),
+    [baseFilteredItems]
+  );
+
+  // Reset selectedLocation if it no longer exists under active filters/project
+  useEffect(() => {
+    if (
+      selectedLocation !== 'ALL' &&
+      !locationOptions.some((opt) => opt.key === selectedLocation)
+    ) {
+      setSelectedLocation('ALL');
+    }
+  }, [selectedLocation, locationOptions]);
+
+  const filteredItems = useMemo(
+    () => filterEquipmentByLocation(baseFilteredItems, selectedLocation),
+    [baseFilteredItems, selectedLocation]
+  );
+
+  const groupedByLocation = useMemo(
+    () => groupEquipmentByLocation(filteredItems),
+    [filteredItems]
+  );
+
+  const displayedOrderItems = useMemo(() => {
+    if (!groupByLocation) return filteredItems;
+    return groupedByLocation.flatMap((g) => g.items);
+  }, [groupByLocation, filteredItems, groupedByLocation]);
 
   // Catalog CRUD handlers
   const handleAddTypeOption = (rawValue: string, selectInForm = false) => {
@@ -517,7 +581,10 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       beforeImage: '',
       afterImage: '',
       assetNumber: '',
-      location: '',
+      location:
+        selectedLocation !== 'ALL' && selectedLocation !== UNSPECIFIED_LOCATION_KEY
+          ? selectedLocation
+          : '',
       status: 'Pending',
       notes: '',
     });
@@ -568,7 +635,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     let targetIdx: number;
     if (isFiltered) {
       const neighbor =
-        direction === 'up' ? filteredItems[visibleIndex - 1] : filteredItems[visibleIndex + 1];
+        direction === 'up'
+          ? displayedOrderItems[visibleIndex - 1]
+          : displayedOrderItems[visibleIndex + 1];
       if (!neighbor) return;
       const neighborRealIdx = projectIndexMap.get(neighbor.id);
       if (neighborRealIdx === undefined) return;
@@ -894,7 +963,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       ...(showAssetNumber ? ['8. หมายเลขครุภัณฑ์'] : []),
     ];
 
-    const rows = filteredItems.map((item, idx) => [
+    const rows = displayedOrderItems.map((item, idx) => [
       idx + 1,
       item.deviceType,
       item.brand,
@@ -907,7 +976,11 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       ...(showAssetNumber ? [item.assetNumber || '-'] : []),
     ]);
 
-    StorageService.exportTableToCSV('project_equipment_products', headers, rows);
+    const filePrefix =
+      selectedLocation !== 'ALL'
+        ? `project_equipment_${getLocationLabel(selectedLocation).replace(/\s+/g, '_')}`
+        : 'project_equipment_products';
+    StorageService.exportTableToCSV(filePrefix, headers, rows);
   };
 
   // Ensure form select always includes the currently selected value even if removed from catalog
@@ -1026,16 +1099,33 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             type="button"
             onClick={() =>
               onOpenA4Report(
-                filteredItems,
+                baseFilteredItems,
                 showAssetNumber,
                 showPhotosInReport &&
-                  (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto)
+                  (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto),
+                {
+                  initialLocationFilter: selectedLocation,
+                  initialGroupByLocation: groupByLocation,
+                }
               )
             }
-            className="px-3.5 py-2 rounded-xl text-xs font-medium bg-teal-50 hover:bg-teal-100/80 text-teal-800 border border-teal-200/90 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-medium bg-teal-50 hover:bg-teal-100/80 text-teal-800 border border-teal-200/90 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            title={
+              selectedLocation !== 'ALL'
+                ? `เปิดรายงาน A4 แนวตั้งสำหรับพื้นที่: ${getLocationLabel(selectedLocation)}`
+                : groupByLocation
+                ? 'เปิดรายงาน A4 แนวตั้งแบบแยกตามพื้นที่ติดตั้ง'
+                : 'เปิดรายงาน A4 แนวตั้ง'
+            }
           >
             <Printer className="w-3.5 h-3.5 text-teal-600" />
-            <span>รายงาน A4 แนวตั้ง</span>
+            <span>
+              {selectedLocation !== 'ALL'
+                ? 'รายงาน A4 (พื้นที่นี้)'
+                : groupByLocation
+                ? 'รายงาน A4 (ตามพื้นที่)'
+                : 'รายงาน A4 แนวตั้ง'}
+            </span>
           </button>
 
           {/* Batch Add CTA: Multiple Identical Products with Different S/N */}
@@ -1062,65 +1152,175 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       </div>
 
       {/* Filter & Utility Toolbar */}
-      <div className="bg-white border border-blue-100/90 rounded-2xl p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <div className="relative flex-1 min-w-[210px]">
-            <Search className="w-4 h-4 absolute left-3.5 top-2.5 text-blue-500/70" />
-            <input
-              type="text"
-              placeholder="ค้นหาประเภท, ยี่ห้อ, รุ่น, ตำแหน่งติดตั้ง, ซีเรียล, เลขครุภัณฑ์..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl focus:outline-hidden focus:border-blue-500 focus:bg-white transition-colors"
-            />
+      <div className="bg-white border border-blue-100/90 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 flex-1">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 absolute left-3.5 top-2.5 text-blue-500/70" />
+              <input
+                type="text"
+                placeholder="ค้นหาประเภท, ยี่ห้อ, รุ่น, ตำแหน่งติดตั้ง, ซีเรียล, เลขครุภัณฑ์..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-10 pr-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl focus:outline-hidden focus:border-blue-500 focus:bg-white transition-colors"
+              />
+            </div>
+
+            <select
+              value={selectedLocation}
+              onChange={(e) => setSelectedLocation(e.target.value)}
+              className={`px-3.5 py-2 text-xs border rounded-xl font-medium focus:outline-hidden focus:border-teal-500 cursor-pointer max-w-[230px] transition-colors ${
+                selectedLocation !== 'ALL'
+                  ? 'bg-teal-50 text-teal-800 border-teal-300'
+                  : 'bg-blue-50/35 text-slate-700 border-blue-100'
+              }`}
+              title="กรองรายการอุปกรณ์ตามพื้นที่ติดตั้ง"
+            >
+              <option value="ALL">พื้นที่ติดตั้งทั้งหมด ({baseFilteredItems.length})</option>
+              {locationOptions.map((loc) => (
+                <option key={loc.key} value={loc.key}>
+                  {loc.label} ({loc.count})
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={selectedDeviceType}
+              onChange={(e) => setSelectedDeviceType(e.target.value)}
+              className="px-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl text-slate-700 font-medium focus:outline-hidden focus:border-blue-500 cursor-pointer max-w-[200px]"
+            >
+              <option value="ALL">ประเภทอุปกรณ์ทั้งหมด</option>
+              {filterTypeOptions.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={selectedBrand}
+              onChange={(e) => setSelectedBrand(e.target.value)}
+              className="px-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl text-slate-700 font-medium focus:outline-hidden focus:border-blue-500 cursor-pointer max-w-[165px]"
+            >
+              <option value="ALL">ยี่ห้อทั้งหมด</option>
+              {filterBrandOptions.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <select
-            value={selectedDeviceType}
-            onChange={(e) => setSelectedDeviceType(e.target.value)}
-            className="px-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl text-slate-700 font-medium focus:outline-hidden focus:border-blue-500 cursor-pointer max-w-[220px]"
-          >
-            <option value="ALL">ประเภทอุปกรณ์ทั้งหมด</option>
-            {filterTypeOptions.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Display Mode Toggle: Flat List vs Group by Installation Area */}
+            <div className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200/80 rounded-xl shrink-0">
+              <button
+                type="button"
+                onClick={() => setGroupByLocation(false)}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  !groupByLocation
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                ตารางรวม
+              </button>
+              <button
+                type="button"
+                onClick={() => setGroupByLocation(true)}
+                className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                  groupByLocation
+                    ? 'bg-teal-600 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="จัดกลุ่มแสดงรายการอุปกรณ์แยกตามพื้นที่ติดตั้ง"
+              >
+                <MapPin className="w-3 h-3" />
+                <span>จัดกลุ่มตามพื้นที่</span>
+              </button>
+            </div>
 
-          <select
-            value={selectedBrand}
-            onChange={(e) => setSelectedBrand(e.target.value)}
-            className="px-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl text-slate-700 font-medium focus:outline-hidden focus:border-blue-500 cursor-pointer max-w-[180px]"
-          >
-            <option value="ALL">ยี่ห้อทั้งหมด</option>
-            {filterBrandOptions.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
+            <button
+              type="button"
+              onClick={() => setIsSerialPoolOpen(true)}
+              className="px-3.5 py-2 text-xs font-medium bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Barcode className="w-3.5 h-3.5 text-indigo-500" />
+              <span>คลัง S/N ({availableSerialsInPool.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="px-3.5 py-2 text-xs font-medium bg-white hover:bg-emerald-50/70 text-emerald-700 border border-emerald-200/80 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setIsSerialPoolOpen(true)}
-            className="px-3.5 py-2 text-xs font-medium bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Barcode className="w-3.5 h-3.5 text-indigo-500" />
-            <span>คลัง S/N ({availableSerialsInPool.length})</span>
-          </button>
+        {/* Interactive Installation Area Quick-Filter Bar */}
+        {locationOptions.length > 0 && (
+          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-500 inline-flex items-center gap-1 mr-1 whitespace-nowrap">
+                <MapPin className="w-3.5 h-3.5 text-teal-600" />
+                <span>พื้นที่ติดตั้ง:</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedLocation('ALL')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                  selectedLocation === 'ALL'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                ทุกพื้นที่ ({baseFilteredItems.length})
+              </button>
+              {locationOptions.map((loc) => {
+                const isActive = selectedLocation === loc.key;
+                return (
+                  <button
+                    key={loc.key}
+                    type="button"
+                    onClick={() => setSelectedLocation(isActive ? 'ALL' : loc.key)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 tabular-nums ${
+                      isActive
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-teal-50/60 hover:border-teal-300 hover:text-teal-800'
+                    }`}
+                  >
+                    {loc.label} ({loc.count})
+                  </button>
+                );
+              })}
+            </div>
 
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="px-3.5 py-2 text-xs font-medium bg-white hover:bg-emerald-50/70 text-emerald-700 border border-emerald-200/80 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Export CSV</span>
-          </button>
-        </div>
+            {selectedLocation !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenA4Report(
+                    baseFilteredItems,
+                    showAssetNumber,
+                    showPhotosInReport &&
+                      (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto),
+                    {
+                      initialLocationFilter: selectedLocation,
+                      initialGroupByLocation: false,
+                    }
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Printer className="w-3 h-3 text-teal-600" />
+                <span>พิมพ์รายงาน A4 พื้นที่ &quot;{getLocationLabel(selectedLocation)}&quot;</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Main Equipment Inventory Table */}
@@ -1202,11 +1402,12 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item, index) => {
-                  const realIndex = projectIndexMap.get(item.id) ?? index;
-                  const canMoveUp = isFiltered ? index > 0 : realIndex > 0;
+                (() => {
+                  const renderEquipmentRow = (item: Equipment, visibleIndex: number) => {
+                  const realIndex = projectIndexMap.get(item.id) ?? visibleIndex;
+                  const canMoveUp = isFiltered ? visibleIndex > 0 : realIndex > 0;
                   const canMoveDown = isFiltered
-                    ? index < filteredItems.length - 1
+                    ? visibleIndex < displayedOrderItems.length - 1
                     : realIndex < equipmentList.length - 1;
                   const isDraggingThis = draggedId === item.id;
                   const isDropTargetAbove =
@@ -1290,7 +1491,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           <button
                             type="button"
                             disabled={!canMoveUp}
-                            onClick={() => handleMoveRowByStep(item, 'up', index)}
+                            onClick={() => handleMoveRowByStep(item, 'up', visibleIndex)}
                             className="p-0.5 rounded border border-slate-200 bg-white text-slate-500 hover:text-blue-700 hover:border-blue-300 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                             title="ย้ายขึ้น 1 ลำดับ"
                           >
@@ -1299,7 +1500,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                           <button
                             type="button"
                             disabled={!canMoveDown}
-                            onClick={() => handleMoveRowByStep(item, 'down', index)}
+                            onClick={() => handleMoveRowByStep(item, 'down', visibleIndex)}
                             className="p-0.5 rounded border border-slate-200 bg-white text-slate-500 hover:text-blue-700 hover:border-blue-300 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
                             title="ย้ายลง 1 ลำดับ"
                           >
@@ -1551,7 +1752,70 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     </td>
                   </tr>
                   );
-                })
+                  };
+
+                  if (!groupByLocation) {
+                    return filteredItems.map((item, idx) => renderEquipmentRow(item, idx));
+                  }
+
+                  let runningVisibleIdx = 0;
+                  return groupedByLocation.map((group) => (
+                    <React.Fragment key={`loc-group-${group.key}`}>
+                      <tr className="bg-teal-50/70 border-y border-teal-200/80">
+                        <td colSpan={totalColsCount} className="py-2.5 px-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-xs">
+                              <MapPin className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                              <span className="font-semibold text-slate-900">
+                                พื้นที่ติดตั้ง: {group.label}
+                              </span>
+                              <span className="text-slate-400" aria-hidden="true">·</span>
+                              <span className="font-mono text-[11px] font-medium text-teal-800 tabular-nums">
+                                {group.items.length} รายการ
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {selectedLocation === 'ALL' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedLocation(group.key)}
+                                  className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  แสดงเฉพาะพื้นที่นี้
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenA4Report(
+                                    baseFilteredItems,
+                                    showAssetNumber,
+                                    showPhotosInReport &&
+                                      (photoReportConfig.showBeforePhoto ||
+                                        photoReportConfig.showAfterPhoto),
+                                    {
+                                      initialLocationFilter: group.key,
+                                      initialGroupByLocation: false,
+                                    }
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-teal-800 bg-white hover:bg-teal-100/70 border border-teal-300 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <Printer className="w-3 h-3 text-teal-600" />
+                                <span>รายงาน A4 พื้นที่นี้</span>
+                              </button>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                      {group.items.map((item) => {
+                        const row = renderEquipmentRow(item, runningVisibleIdx);
+                        runningVisibleIdx += 1;
+                        return row;
+                      })}
+                    </React.Fragment>
+                  ));
+                })()
               )}
             </tbody>
           </table>
@@ -3111,10 +3375,14 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               onClick={() => {
                 setIsPhotoReportModalOpen(false);
                 onOpenA4Report(
-                  filteredItems,
+                  baseFilteredItems,
                   showAssetNumber,
                   showPhotosInReport &&
-                    (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto)
+                    (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto),
+                  {
+                    initialLocationFilter: selectedLocation,
+                    initialGroupByLocation: groupByLocation,
+                  }
                 );
               }}
               className="px-3.5 py-2 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"

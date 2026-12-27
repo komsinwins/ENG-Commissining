@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Printer,
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   Square,
   SlidersHorizontal,
   FileText,
+  MapPin,
 } from 'lucide-react';
 import {
   Project,
@@ -47,6 +48,13 @@ import {
   loadSavedReportFontScale,
   loadSavedReportImageScale,
 } from './ReportScaleControls';
+import {
+  extractLocationOptions,
+  filterEquipmentByLocation,
+  groupEquipmentByLocation,
+  groupItemsByLocation,
+  getLocationLabel,
+} from '../utils/equipmentLocation';
 
 interface PrintReportViewProps {
   project: Project;
@@ -114,6 +122,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   const [fontScale, setFontScale] = useState<number>(loadSavedReportFontScale);
   const [imageScale, setImageScale] = useState<number>(loadSavedReportImageScale);
   const [isFilterOpen, setIsFilterOpen] = useState(true);
+  const [selectedEquipmentLocation, setSelectedEquipmentLocation] = useState<string>('ALL');
+  const [groupEquipmentByLoc, setGroupEquipmentByLoc] = useState<boolean>(false);
 
   const handlePrint = () => {
     window.print();
@@ -232,17 +242,44 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
     }
   };
 
+  const equipmentLocationOptions = useMemo(
+    () => extractLocationOptions(equipmentList),
+    [equipmentList]
+  );
+
+  useEffect(() => {
+    if (
+      selectedEquipmentLocation !== 'ALL' &&
+      !equipmentLocationOptions.some((opt) => opt.key === selectedEquipmentLocation)
+    ) {
+      setSelectedEquipmentLocation('ALL');
+    }
+  }, [selectedEquipmentLocation, equipmentLocationOptions]);
+
+  const activeEquipmentList = useMemo<Equipment[]>(() => {
+    if (selectedEquipmentLocation !== 'ALL') {
+      return filterEquipmentByLocation<Equipment>(equipmentList, selectedEquipmentLocation);
+    }
+    if (groupEquipmentByLoc) {
+      return groupEquipmentByLocation<Equipment>(equipmentList).flatMap((g) => g.items);
+    }
+    return equipmentList;
+  }, [equipmentList, selectedEquipmentLocation, groupEquipmentByLoc]);
+
+  const activeEquipmentLocationLabel =
+    selectedEquipmentLocation !== 'ALL' ? getLocationLabel(selectedEquipmentLocation) : null;
+
   const activeTableCount = Object.values(selectedTables).filter(Boolean).length;
 
-  const passedCount = equipmentList.filter((e) => e.status === 'Passed').length;
-  const totalCount = equipmentList.length;
+  const passedCount = activeEquipmentList.filter((e) => e.status === 'Passed').length;
+  const totalCount = activeEquipmentList.length;
   const passPercent = totalCount > 0 ? Math.round((passedCount / totalCount) * 100) : 0;
 
   const effectiveShowPhotosAnnex =
     selectedTables.photosAnnex &&
     (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto);
 
-  const equipmentPhotosCount = equipmentList.filter((e) =>
+  const equipmentPhotosCount = activeEquipmentList.filter((e) =>
     hasSelectedEquipmentPhoto(e, photoReportConfig)
   ).length;
 
@@ -367,8 +404,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                   <Cpu className="w-3.5 h-3.5 text-blue-400 shrink-0" />
                   <span className="font-semibold truncate">1. รายการอุปกรณ์</span>
                 </div>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1">
-                  {equipmentList.length}
+                <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-800 rounded text-slate-300 ml-1 tabular-nums">
+                  {activeEquipmentList.length}
                 </span>
               </button>
 
@@ -651,6 +688,42 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               )}
             </div>
 
+            {/* Equipment Installation Area Filter & Grouping Controls */}
+            {equipmentLocationOptions.length > 0 && (
+              <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                  <span className="font-semibold text-slate-200 whitespace-nowrap">
+                    พื้นที่ติดตั้ง (รายการอุปกรณ์และภาพถ่าย):
+                  </span>
+                  <select
+                    value={selectedEquipmentLocation}
+                    onChange={(e) => setSelectedEquipmentLocation(e.target.value)}
+                    className="px-2.5 py-1 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white font-medium cursor-pointer max-w-[240px]"
+                  >
+                    <option value="ALL">ทุกพื้นที่ติดตั้ง ({equipmentList.length})</option>
+                    {equipmentLocationOptions.map((loc) => (
+                      <option key={loc.key} value={loc.key}>
+                        {loc.label} ({loc.count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedEquipmentLocation === 'ALL' && (
+                  <label className="flex items-center gap-1.5 cursor-pointer hover:text-white whitespace-nowrap select-none">
+                    <input
+                      type="checkbox"
+                      checked={groupEquipmentByLoc}
+                      onChange={(e) => setGroupEquipmentByLoc(e.target.checked)}
+                      className="rounded accent-teal-500 cursor-pointer"
+                    />
+                    <span>จัดกลุ่มรายการอุปกรณ์และภาพถ่ายแยกตามพื้นที่ติดตั้ง</span>
+                  </label>
+                )}
+              </div>
+            )}
+
             {/* Photo Type (Before/After) & Selectable Equipment Info Fields Controls */}
             {selectedTables.photosAnnex && (
               <div className="mt-3 pt-3 border-t border-slate-800/80 space-y-2.5 text-xs text-slate-300">
@@ -833,57 +906,139 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             <div className="border-b border-slate-300 pb-1.5 mb-3">
               <h2 className="text-sm font-bold text-slate-900 uppercase">
                 {sectionCounter++}. ตารางรายการอุปกรณ์สินค้าในโครงการ (Project Equipment Inventory)
+                {activeEquipmentLocationLabel ? ` — พื้นที่ติดตั้ง: ${activeEquipmentLocationLabel}` : ''}
               </h2>
+              {selectedEquipmentLocation === 'ALL' && groupEquipmentByLoc && (
+                <p className="text-[10px] text-teal-800 print:text-slate-700 font-medium mt-0.5">
+                  จัดกลุ่มแสดงผลตามพื้นที่ติดตั้ง ({equipmentLocationOptions.length} พื้นที่ · รวม{' '}
+                  {activeEquipmentList.length} รายการ)
+                </p>
+              )}
               {selectedTables.photosAnnex && (
                 <p className="text-[10px] text-slate-500 mt-0.5">
                   หมายเหตุ: 6. รูปก่อนติดตั้ง และ 7. รูปหลังติดตั้ง แยกแสดงไว้ในหน้าเอกสารภาพถ่ายอุปกรณ์ โดยอ้างอิงตามลำดับ, หมายเลขซีเรียลนัมเบอร์ (S/N) และหมายเลขครุภัณฑ์
                 </p>
               )}
             </div>
-            <table className="w-full text-left text-[10.5px] border-collapse border border-slate-300">
-              <thead>
-                <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
-                  <th className="p-2 border-r border-slate-300 text-center w-8">#</th>
-                  <th className="p-2 border-r border-slate-300">1. ประเภทอุปกรณ์</th>
-                  <th className="p-2 border-r border-slate-300">2. ยี่ห้อ</th>
-                  <th className="p-2 border-r border-slate-300">3. รุ่น</th>
-                  <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
-                  <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์ (S/N)</th>
-                  <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
-                  {showAssetNumber && (
-                    <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {equipmentList.map((item, idx) => (
-                  <tr key={item.id} className="border-b border-slate-200 align-top">
-                    <td className="p-2 border-r border-slate-200 text-center font-mono tabular-nums">
-                      {idx + 1}
-                    </td>
-                    <td className="p-2 border-r border-slate-200">
-                      <span className="font-semibold">{item.deviceType}</span>
-                    </td>
-                    <td className="p-2 border-r border-slate-200 font-bold">{item.brand || '-'}</td>
-                    <td className="p-2 border-r border-slate-200 font-mono">{item.model || '-'}</td>
-                    <td className="p-2 border-r border-slate-200 leading-snug whitespace-pre-wrap">
-                      {item.details !== undefined ? item.details || '-' : item.notes || '-'}
-                    </td>
-                    <td className="p-2 border-r border-slate-200 font-mono font-bold">
-                      {item.serialNumber || '-'}
-                    </td>
-                    <td className="p-2 border-r border-slate-200">
-                      {item.location || '-'}
-                    </td>
+
+            {selectedEquipmentLocation === 'ALL' && groupEquipmentByLoc ? (
+              <div className="space-y-4">
+                {(() => {
+                  const grouped = groupEquipmentByLocation<Equipment>(activeEquipmentList);
+                  let runningNo = 0;
+                  return grouped.map((group) => (
+                    <div key={`print-eq-loc-${group.key}`} className="space-y-1.5">
+                      <div className="px-2.5 py-1 bg-teal-50 print:bg-slate-100 border border-slate-300 flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-slate-900">
+                          พื้นที่ติดตั้ง: {group.label}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-700 tabular-nums">
+                          {group.items.length} รายการ
+                        </span>
+                      </div>
+                      <table className="w-full text-left text-[10.5px] border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
+                            <th className="p-2 border-r border-slate-300 text-center w-8">#</th>
+                            <th className="p-2 border-r border-slate-300">1. ประเภทอุปกรณ์</th>
+                            <th className="p-2 border-r border-slate-300">2. ยี่ห้อ</th>
+                            <th className="p-2 border-r border-slate-300">3. รุ่น</th>
+                            <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
+                            <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์ (S/N)</th>
+                            <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
+                            {showAssetNumber && (
+                              <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.items.map((item) => {
+                            runningNo += 1;
+                            return (
+                              <tr key={item.id} className="border-b border-slate-200 align-top">
+                                <td className="p-2 border-r border-slate-200 text-center font-mono tabular-nums">
+                                  {runningNo}
+                                </td>
+                                <td className="p-2 border-r border-slate-200">
+                                  <span className="font-semibold">{item.deviceType}</span>
+                                </td>
+                                <td className="p-2 border-r border-slate-200 font-bold">
+                                  {item.brand || '-'}
+                                </td>
+                                <td className="p-2 border-r border-slate-200 font-mono">
+                                  {item.model || '-'}
+                                </td>
+                                <td className="p-2 border-r border-slate-200 leading-snug whitespace-pre-wrap">
+                                  {item.details !== undefined
+                                    ? item.details || '-'
+                                    : item.notes || '-'}
+                                </td>
+                                <td className="p-2 border-r border-slate-200 font-mono font-bold">
+                                  {item.serialNumber || '-'}
+                                </td>
+                                <td className="p-2 border-r border-slate-200">
+                                  {item.location || '-'}
+                                </td>
+                                {showAssetNumber && (
+                                  <td className="p-2 border-r border-slate-200 font-mono font-semibold text-indigo-950 print:text-slate-900">
+                                    {item.assetNumber || '-'}
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ));
+                })()}
+              </div>
+            ) : (
+              <table className="w-full text-left text-[10.5px] border-collapse border border-slate-300">
+                <thead>
+                  <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
+                    <th className="p-2 border-r border-slate-300 text-center w-8">#</th>
+                    <th className="p-2 border-r border-slate-300">1. ประเภทอุปกรณ์</th>
+                    <th className="p-2 border-r border-slate-300">2. ยี่ห้อ</th>
+                    <th className="p-2 border-r border-slate-300">3. รุ่น</th>
+                    <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
+                    <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์ (S/N)</th>
+                    <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
                     {showAssetNumber && (
-                      <td className="p-2 border-r border-slate-200 font-mono font-semibold text-indigo-950 print:text-slate-900">
-                        {item.assetNumber || '-'}
-                      </td>
+                      <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
                     )}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {activeEquipmentList.map((item, idx) => (
+                    <tr key={item.id} className="border-b border-slate-200 align-top">
+                      <td className="p-2 border-r border-slate-200 text-center font-mono tabular-nums">
+                        {idx + 1}
+                      </td>
+                      <td className="p-2 border-r border-slate-200">
+                        <span className="font-semibold">{item.deviceType}</span>
+                      </td>
+                      <td className="p-2 border-r border-slate-200 font-bold">{item.brand || '-'}</td>
+                      <td className="p-2 border-r border-slate-200 font-mono">{item.model || '-'}</td>
+                      <td className="p-2 border-r border-slate-200 leading-snug whitespace-pre-wrap">
+                        {item.details !== undefined ? item.details || '-' : item.notes || '-'}
+                      </td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold">
+                        {item.serialNumber || '-'}
+                      </td>
+                      <td className="p-2 border-r border-slate-200">
+                        {item.location || '-'}
+                      </td>
+                      {showAssetNumber && (
+                        <td className="p-2 border-r border-slate-200 font-mono font-semibold text-indigo-950 print:text-slate-900">
+                          {item.assetNumber || '-'}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
 
@@ -1463,10 +1618,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Separate Equipment Photo Evidence Annex Pages (5 items per page, customizable before/after & equipment info) */}
         {effectiveShowPhotosAnnex &&
-          equipmentList.length > 0 &&
+          activeEquipmentList.length > 0 &&
           (() => {
-            const photoEntries = equipmentList
-              .map((eq, idx) => ({ eq, itemNumber: idx + 1 }))
+            const photoEntries = activeEquipmentList
+              .map((eq, idx) => ({ eq, itemNumber: idx + 1, location: eq.location }))
               .filter(({ eq }) =>
                 onlyItemsWithPhotos ? hasSelectedEquipmentPhoto(eq, photoReportConfig) : true
               );
@@ -1477,12 +1632,34 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               photoReportConfig.showBeforePhoto && photoReportConfig.showAfterPhoto;
 
             const ITEMS_PER_PHOTO_PAGE = 5;
-            const photoPages: Array<typeof photoEntries> = [];
-            for (let i = 0; i < photoEntries.length; i += ITEMS_PER_PHOTO_PAGE) {
-              photoPages.push(photoEntries.slice(i, i + ITEMS_PER_PHOTO_PAGE));
+            const photoPages: Array<{
+              entries: typeof photoEntries;
+              locationLabel?: string;
+            }> = [];
+
+            if (selectedEquipmentLocation === 'ALL' && groupEquipmentByLoc) {
+              const grouped = groupItemsByLocation<(typeof photoEntries)[number]>(
+                photoEntries,
+                (entry) => entry.eq.location
+              );
+              grouped.forEach((group) => {
+                for (let i = 0; i < group.items.length; i += ITEMS_PER_PHOTO_PAGE) {
+                  photoPages.push({
+                    entries: group.items.slice(i, i + ITEMS_PER_PHOTO_PAGE),
+                    locationLabel: group.label,
+                  });
+                }
+              });
+            } else {
+              for (let i = 0; i < photoEntries.length; i += ITEMS_PER_PHOTO_PAGE) {
+                photoPages.push({
+                  entries: photoEntries.slice(i, i + ITEMS_PER_PHOTO_PAGE),
+                  locationLabel: activeEquipmentLocationLabel || undefined,
+                });
+              }
             }
 
-            return photoPages.map((pageEntries, pageIdx) => (
+            return photoPages.map((photoPage, pageIdx) => (
               <div
                 key={`eq-photo-annex-page-${pageIdx}`}
                 className="mb-6 pt-4 border-t-2 border-dashed border-slate-300 print:pt-0 print:border-t-0 page-break-before"
@@ -1490,6 +1667,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 <div className="border-b-2 border-slate-900 pb-1.5 mb-2 flex items-baseline justify-between gap-3">
                   <h2 className="text-sm font-bold text-slate-900 uppercase">
                     {photoAnnexSectionTitle}
+                    {photoPage.locationLabel ? ` — พื้นที่: ${photoPage.locationLabel}` : ''}
                   </h2>
                   <span className="text-[10px] font-mono text-slate-600 shrink-0 tabular-nums">
                     หน้าภาพถ่าย {pageIdx + 1} / {photoPages.length}
@@ -1497,7 +1675,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 </div>
 
                 <div className="space-y-2">
-                  {pageEntries.map(({ eq, itemNumber }) => (
+                  {photoPage.entries.map(({ eq, itemNumber }) => (
                     <div
                       key={eq.id}
                       className="border border-slate-400 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
