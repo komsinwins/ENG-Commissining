@@ -31,6 +31,18 @@ import {
 } from '../types';
 import { StorageService } from '../services/storageService';
 import {
+  EquipmentPhotoFieldKey,
+  EquipmentPhotoReportConfig,
+  EQUIPMENT_PHOTO_FIELD_OPTIONS,
+  DEFAULT_EQUIPMENT_PHOTO_FIELDS,
+  loadEquipmentPhotoReportConfig,
+  saveEquipmentPhotoReportConfig,
+  hasSelectedEquipmentPhoto,
+  getPhotoReportSectionTitle,
+  countSelectedPhotoFields,
+} from '../services/reportPhotoSettings';
+import { EquipmentPhotoInfoBar } from './EquipmentPhotoInfoBar';
+import {
   ReportScaleControls,
   loadSavedReportFontScale,
   loadSavedReportImageScale,
@@ -85,6 +97,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
     photosAnnex: initialShowPhotos,
   });
 
+  const [photoReportConfig, setPhotoReportConfig] = useState<EquipmentPhotoReportConfig>(
+    loadEquipmentPhotoReportConfig
+  );
   const [includeSignatures, setIncludeSignatures] = useState(true);
   const [includeSummary, setIncludeSummary] = useState(true);
   const [onlyItemsWithPhotos, setOnlyItemsWithPhotos] = useState(false);
@@ -105,12 +120,68 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   };
 
   const setShowPhotosSection = (next: boolean) => {
+    if (next && !photoReportConfig.showBeforePhoto && !photoReportConfig.showAfterPhoto) {
+      const restored: EquipmentPhotoReportConfig = {
+        ...photoReportConfig,
+        showBeforePhoto: true,
+        showAfterPhoto: true,
+      };
+      setPhotoReportConfig(restored);
+      saveEquipmentPhotoReportConfig(restored);
+    }
     setSelectedTables((prev) => ({ ...prev, photosAnnex: next }));
     try {
       localStorage.setItem('commissioning_show_equipment_photos', JSON.stringify(next));
     } catch {
       // ignore
     }
+  };
+
+  const handleTogglePhotoSide = (side: 'showBeforePhoto' | 'showAfterPhoto') => {
+    const next: EquipmentPhotoReportConfig = {
+      ...photoReportConfig,
+      [side]: !photoReportConfig[side],
+    };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
+    const anyOn = next.showBeforePhoto || next.showAfterPhoto;
+    setSelectedTables((prev) => ({ ...prev, photosAnnex: anyOn }));
+    try {
+      localStorage.setItem('commissioning_show_equipment_photos', JSON.stringify(anyOn));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleTogglePhotoField = (fieldKey: EquipmentPhotoFieldKey) => {
+    const next: EquipmentPhotoReportConfig = {
+      ...photoReportConfig,
+      fields: {
+        ...photoReportConfig.fields,
+        [fieldKey]: !photoReportConfig.fields[fieldKey],
+      },
+    };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
+  };
+
+  const handleSetAllPhotoFields = (enabled: boolean) => {
+    const nextFields = EQUIPMENT_PHOTO_FIELD_OPTIONS.reduce(
+      (acc, opt) => ({ ...acc, [opt.key]: enabled }),
+      { ...DEFAULT_EQUIPMENT_PHOTO_FIELDS }
+    );
+    const next: EquipmentPhotoReportConfig = { ...photoReportConfig, fields: nextFields };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
+  };
+
+  const handleResetDefaultPhotoFields = () => {
+    const next: EquipmentPhotoReportConfig = {
+      ...photoReportConfig,
+      fields: { ...DEFAULT_EQUIPMENT_PHOTO_FIELDS },
+    };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
   };
 
   const toggleTable = (key: keyof typeof selectedTables) => {
@@ -167,7 +238,18 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   const totalCount = equipmentList.length;
   const passPercent = totalCount > 0 ? Math.round((passedCount / totalCount) * 100) : 0;
 
-  const equipmentPhotosCount = equipmentList.filter((e) => e.beforeImage || e.afterImage).length;
+  const effectiveShowPhotosAnnex =
+    selectedTables.photosAnnex &&
+    (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto);
+
+  const equipmentPhotosCount = equipmentList.filter((e) =>
+    hasSelectedEquipmentPhoto(e, photoReportConfig)
+  ).length;
+
+  const photoAnnexSectionTitle = getPhotoReportSectionTitle(
+    photoReportConfig.showBeforePhoto,
+    photoReportConfig.showAfterPhoto
+  );
 
   // Track dynamic section numbering for the report
   let sectionCounter = 1;
@@ -568,6 +650,83 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 </label>
               )}
             </div>
+
+            {/* Photo Type (Before/After) & Selectable Equipment Info Fields Controls */}
+            {selectedTables.photosAnnex && (
+              <div className="mt-3 pt-3 border-t border-slate-800/80 space-y-2.5 text-xs text-slate-300">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="font-semibold text-slate-200 whitespace-nowrap">
+                    เลือกรูปที่แสดงในรายงาน:
+                  </span>
+                  <label className="flex items-center gap-1.5 cursor-pointer hover:text-white whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={photoReportConfig.showBeforePhoto}
+                      onChange={() => handleTogglePhotoSide('showBeforePhoto')}
+                      className="rounded accent-sky-500 cursor-pointer"
+                    />
+                    <span>รูปก่อนติดตั้ง (Pre-Installation)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer hover:text-white whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={photoReportConfig.showAfterPhoto}
+                      onChange={() => handleTogglePhotoSide('showAfterPhoto')}
+                      className="rounded accent-emerald-500 cursor-pointer"
+                    />
+                    <span>รูปหลังติดตั้ง (Post-Installation)</span>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-200 whitespace-nowrap tabular-nums">
+                    ข้อมูลอุปกรณ์ที่แสดงไปกับภาพ ({countSelectedPhotoFields(photoReportConfig.fields)}/{EQUIPMENT_PHOTO_FIELD_OPTIONS.length}):
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {EQUIPMENT_PHOTO_FIELD_OPTIONS.map((opt) => {
+                      const active = photoReportConfig.fields[opt.key];
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => handleTogglePhotoField(opt.key)}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            active
+                              ? 'bg-sky-600 text-white border-sky-500'
+                              : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200 hover:border-slate-500'
+                          }`}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] ml-auto">
+                    <button
+                      type="button"
+                      onClick={handleResetDefaultPhotoFields}
+                      className="text-slate-400 hover:text-white underline cursor-pointer whitespace-nowrap"
+                    >
+                      ค่าเริ่มต้น
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetAllPhotoFields(true)}
+                      className="text-sky-400 hover:text-sky-300 underline font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      เลือกทั้งหมด
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetAllPhotoFields(false)}
+                      className="text-slate-400 hover:text-rose-400 underline cursor-pointer whitespace-nowrap"
+                    >
+                      ล้าง
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1302,17 +1461,20 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           </div>
         )}
 
-        {/* Separate Equipment Photo Evidence Annex Pages (5 items per page, no section number, no deviceType) */}
-        {selectedTables.photosAnnex &&
+        {/* Separate Equipment Photo Evidence Annex Pages (5 items per page, customizable before/after & equipment info) */}
+        {effectiveShowPhotosAnnex &&
           equipmentList.length > 0 &&
           (() => {
             const photoEntries = equipmentList
               .map((eq, idx) => ({ eq, itemNumber: idx + 1 }))
               .filter(({ eq }) =>
-                onlyItemsWithPhotos ? Boolean(eq.beforeImage || eq.afterImage) : true
+                onlyItemsWithPhotos ? hasSelectedEquipmentPhoto(eq, photoReportConfig) : true
               );
 
             if (photoEntries.length === 0) return null;
+
+            const showBothSides =
+              photoReportConfig.showBeforePhoto && photoReportConfig.showAfterPhoto;
 
             const ITEMS_PER_PHOTO_PAGE = 5;
             const photoPages: Array<typeof photoEntries> = [];
@@ -1327,7 +1489,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               >
                 <div className="border-b-2 border-slate-900 pb-1.5 mb-2 flex items-baseline justify-between gap-3">
                   <h2 className="text-sm font-bold text-slate-900 uppercase">
-                    ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
+                    {photoAnnexSectionTitle}
                   </h2>
                   <span className="text-[10px] font-mono text-slate-600 shrink-0 tabular-nums">
                     หน้าภาพถ่าย {pageIdx + 1} / {photoPages.length}
@@ -1340,67 +1502,56 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                       key={eq.id}
                       className="border border-slate-400 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
                     >
-                      {/* Compact 1-line Reference Bar: Item #, Serial Number, Optional Asset Number */}
-                      <div className="bg-slate-100 border-b border-slate-300 px-3 py-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10.5px]">
-                        <span className="font-mono font-bold text-slate-900 tabular-nums">
-                          ลำดับที่ #{itemNumber}
-                        </span>
-                        <span className="text-slate-300" aria-hidden="true">|</span>
-                        <span>
-                          <span className="font-semibold text-slate-600">ซีเรียลนัมเบอร์ (S/N): </span>
-                          <span className="font-mono font-bold text-slate-950">
-                            {eq.serialNumber || '-'}
-                          </span>
-                        </span>
-                        {eq.assetNumber?.trim() && (
-                          <>
-                            <span className="text-slate-300" aria-hidden="true">|</span>
-                            <span>
-                              <span className="font-semibold text-indigo-700 print:text-slate-700">
-                                หมายเลขครุภัณฑ์:{' '}
-                              </span>
-                              <span className="font-mono font-bold text-indigo-950 print:text-slate-950">
-                                {eq.assetNumber.trim()}
-                              </span>
-                            </span>
-                          </>
-                        )}
-                      </div>
+                      {/* User-Selected Equipment Metadata Bar */}
+                      <EquipmentPhotoInfoBar
+                        item={eq}
+                        itemNumber={itemNumber}
+                        fields={photoReportConfig.fields}
+                        textSizeClass="text-[10.5px]"
+                      />
 
-                      {/* Side-by-side Enlarged Before & After Installation Photos */}
-                      <div className="grid grid-cols-2 divide-x divide-slate-300 text-center text-[9.5px]">
-                        <div className="p-1.5">
-                          <span className="block font-bold text-blue-800 print:text-slate-900 mb-0.5 leading-tight">
-                            รูปก่อนติดตั้ง (PRE-INSTALLATION)
-                          </span>
-                          {eq.beforeImage ? (
-                            <img
-                              src={eq.beforeImage}
-                              alt={`รูปก่อนติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
-                              className="w-full rpt-print-annex-5-img object-contain border border-blue-200 bg-slate-50 rounded-xs"
-                            />
-                          ) : (
-                            <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
-                              ไม่มีรูปก่อนติดตั้ง
-                            </div>
-                          )}
-                        </div>
-                        <div className="p-1.5">
-                          <span className="block font-bold text-emerald-800 print:text-slate-900 mb-0.5 leading-tight">
-                            รูปหลังติดตั้ง (POST-INSTALLATION)
-                          </span>
-                          {eq.afterImage ? (
-                            <img
-                              src={eq.afterImage}
-                              alt={`รูปหลังติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
-                              className="w-full rpt-print-annex-5-img object-contain border border-emerald-200 bg-slate-50 rounded-xs"
-                            />
-                          ) : (
-                            <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
-                              ไม่มีรูปหลังติดตั้ง
-                            </div>
-                          )}
-                        </div>
+                      {/* Dynamic 1-Column or 2-Column Before/After Installation Photos */}
+                      <div
+                        className={`grid ${
+                          showBothSides ? 'grid-cols-2 divide-x divide-slate-300' : 'grid-cols-1'
+                        } text-center text-[9.5px]`}
+                      >
+                        {photoReportConfig.showBeforePhoto && (
+                          <div className="p-1.5">
+                            <span className="block font-bold text-blue-800 print:text-slate-900 mb-0.5 leading-tight">
+                              รูปก่อนติดตั้ง (PRE-INSTALLATION)
+                            </span>
+                            {eq.beforeImage ? (
+                              <img
+                                src={eq.beforeImage}
+                                alt={`รูปก่อนติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                                className="w-full rpt-print-annex-5-img object-contain border border-blue-200 bg-slate-50 rounded-xs"
+                              />
+                            ) : (
+                              <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
+                                ไม่มีรูปก่อนติดตั้ง
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {photoReportConfig.showAfterPhoto && (
+                          <div className="p-1.5">
+                            <span className="block font-bold text-emerald-800 print:text-slate-900 mb-0.5 leading-tight">
+                              รูปหลังติดตั้ง (POST-INSTALLATION)
+                            </span>
+                            {eq.afterImage ? (
+                              <img
+                                src={eq.afterImage}
+                                alt={`รูปหลังติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                                className="w-full rpt-print-annex-5-img object-contain border border-emerald-200 bg-slate-50 rounded-xs"
+                              />
+                            ) : (
+                              <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
+                                ไม่มีรูปหลังติดตั้ง
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}

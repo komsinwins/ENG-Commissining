@@ -10,6 +10,18 @@ import {
 } from 'lucide-react';
 import { Equipment, Project } from '../types';
 import {
+  EquipmentPhotoFieldKey,
+  EquipmentPhotoReportConfig,
+  EQUIPMENT_PHOTO_FIELD_OPTIONS,
+  DEFAULT_EQUIPMENT_PHOTO_FIELDS,
+  loadEquipmentPhotoReportConfig,
+  saveEquipmentPhotoReportConfig,
+  hasSelectedEquipmentPhoto,
+  getPhotoReportSectionTitle,
+  countSelectedPhotoFields,
+} from '../services/reportPhotoSettings';
+import { EquipmentPhotoInfoBar } from './EquipmentPhotoInfoBar';
+import {
   ReportScaleControls,
   loadSavedReportFontScale,
   loadSavedReportImageScale,
@@ -38,6 +50,9 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
   onBack,
 }) => {
   const [showPhotos, setShowPhotos] = useState<boolean>(initialShowPhotos);
+  const [photoReportConfig, setPhotoReportConfig] = useState<EquipmentPhotoReportConfig>(
+    loadEquipmentPhotoReportConfig
+  );
   const [onlyItemsWithPhotos, setOnlyItemsWithPhotos] = useState<boolean>(false);
   const [tableItemsPerPage, setTableItemsPerPage] = useState<number>(10);
   const [photoItemsPerPage, setPhotoItemsPerPage] = useState<number>(5);
@@ -50,16 +65,77 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     'รายงานรายการอุปกรณ์สินค้าในโครงการ (Project Equipment Inventory Report)'
   );
 
+  const effectiveShowPhotos =
+    showPhotos && (photoReportConfig.showBeforePhoto || photoReportConfig.showAfterPhoto);
+
+  const persistShowPhotosFlag = (next: boolean) => {
+    try {
+      localStorage.setItem('commissioning_show_equipment_photos', JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const handleToggleShowPhotos = () => {
-    setShowPhotos((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('commissioning_show_equipment_photos', JSON.stringify(next));
-      } catch {
-        // ignore storage errors
+    if (effectiveShowPhotos) {
+      setShowPhotos(false);
+      persistShowPhotosFlag(false);
+    } else {
+      if (!photoReportConfig.showBeforePhoto && !photoReportConfig.showAfterPhoto) {
+        const restored: EquipmentPhotoReportConfig = {
+          ...photoReportConfig,
+          showBeforePhoto: true,
+          showAfterPhoto: true,
+        };
+        setPhotoReportConfig(restored);
+        saveEquipmentPhotoReportConfig(restored);
       }
-      return next;
-    });
+      setShowPhotos(true);
+      persistShowPhotosFlag(true);
+    }
+  };
+
+  const handleTogglePhotoSide = (side: 'showBeforePhoto' | 'showAfterPhoto') => {
+    const next: EquipmentPhotoReportConfig = {
+      ...photoReportConfig,
+      [side]: !photoReportConfig[side],
+    };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
+    const anyOn = next.showBeforePhoto || next.showAfterPhoto;
+    setShowPhotos(anyOn);
+    persistShowPhotosFlag(anyOn);
+  };
+
+  const handleTogglePhotoField = (fieldKey: EquipmentPhotoFieldKey) => {
+    const next: EquipmentPhotoReportConfig = {
+      ...photoReportConfig,
+      fields: {
+        ...photoReportConfig.fields,
+        [fieldKey]: !photoReportConfig.fields[fieldKey],
+      },
+    };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
+  };
+
+  const handleSetAllPhotoFields = (enabled: boolean) => {
+    const nextFields = EQUIPMENT_PHOTO_FIELD_OPTIONS.reduce(
+      (acc, opt) => ({ ...acc, [opt.key]: enabled }),
+      { ...DEFAULT_EQUIPMENT_PHOTO_FIELDS }
+    );
+    const next: EquipmentPhotoReportConfig = { ...photoReportConfig, fields: nextFields };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
+  };
+
+  const handleResetDefaultPhotoFields = () => {
+    const next: EquipmentPhotoReportConfig = {
+      ...photoReportConfig,
+      fields: { ...DEFAULT_EQUIPMENT_PHOTO_FIELDS },
+    };
+    setPhotoReportConfig(next);
+    saveEquipmentPhotoReportConfig(next);
   };
 
   const todayThai = new Date().toLocaleDateString('th-TH', {
@@ -86,19 +162,19 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     return result;
   }, [indexedEquipment, tableItemsPerPage]);
 
-  // Items eligible for Part 2: Separate Photo Pages (6. Before & 7. After Installation)
+  // Items eligible for Part 2: Separate Photo Pages (Before &/or After Installation)
   const photoEntries = useMemo(() => {
-    if (!showPhotos) return [] as IndexedEquipment[];
+    if (!effectiveShowPhotos) return [] as IndexedEquipment[];
     if (onlyItemsWithPhotos) {
-      return indexedEquipment.filter(
-        ({ item }) => Boolean(item.beforeImage || item.afterImage)
+      return indexedEquipment.filter(({ item }) =>
+        hasSelectedEquipmentPhoto(item, photoReportConfig)
       );
     }
     return indexedEquipment;
-  }, [indexedEquipment, showPhotos, onlyItemsWithPhotos]);
+  }, [indexedEquipment, effectiveShowPhotos, onlyItemsWithPhotos, photoReportConfig]);
 
   const photoPages = useMemo(() => {
-    if (!showPhotos || equipmentList.length === 0) {
+    if (!effectiveShowPhotos || equipmentList.length === 0) {
       return [] as IndexedEquipment[][];
     }
     if (photoEntries.length === 0) {
@@ -109,22 +185,39 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
       result.push(photoEntries.slice(i, i + photoItemsPerPage));
     }
     return result;
-  }, [showPhotos, equipmentList.length, photoEntries, photoItemsPerPage]);
+  }, [effectiveShowPhotos, equipmentList.length, photoEntries, photoItemsPerPage]);
 
   const totalPages = tablePages.length + photoPages.length;
   const photoStartPageNumber = tablePages.length + 1;
   const photoCountWithImages = useMemo(
-    () => equipmentList.filter((e) => Boolean(e.beforeImage || e.afterImage)).length,
-    [equipmentList]
+    () =>
+      equipmentList.filter((e) => hasSelectedEquipmentPhoto(e, photoReportConfig)).length,
+    [equipmentList, photoReportConfig]
   );
 
-  // Live millimeter dimension readout for separate A4 Portrait photo cards (approx. 91mm wide each)
+  const photoSectionTitle = useMemo(
+    () =>
+      getPhotoReportSectionTitle(
+        photoReportConfig.showBeforePhoto,
+        photoReportConfig.showAfterPhoto
+      ),
+    [photoReportConfig.showBeforePhoto, photoReportConfig.showAfterPhoto]
+  );
+
+  // Live millimeter dimension readout for separate A4 Portrait photo cards
   const imageDimensionHint = useMemo(() => {
     const baseHMap: Record<number, number> = { 1: 165, 2: 96, 3: 65, 4: 49, 5: 39 };
     const baseH = baseHMap[photoItemsPerPage] ?? 39;
     const hMm = Math.round(Math.min(185, Math.max(24, (baseH * imageScale) / 100)));
-    return `91×${hMm} มม.`;
-  }, [photoItemsPerPage, imageScale]);
+    const wMm =
+      photoReportConfig.showBeforePhoto && photoReportConfig.showAfterPhoto ? 91 : 184;
+    return `${wMm}×${hMm} มม.`;
+  }, [
+    photoItemsPerPage,
+    imageScale,
+    photoReportConfig.showBeforePhoto,
+    photoReportConfig.showAfterPhoto,
+  ]);
 
   const handlePrint = () => {
     window.print();
@@ -182,8 +275,8 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
               </div>
               <div className="text-[11px] text-slate-500 tabular-nums">
                 ทั้งหมด {equipmentList.length} รายการ · ตาราง {tablePages.length} หน้า
-                {showPhotos
-                  ? ` + หน้ารูปก่อน/หลังติดตั้ง ${photoPages.length} หน้า (รวม ${totalPages} หน้า)`
+                {effectiveShowPhotos
+                  ? ` + หน้ารูปภาพ ${photoPages.length} หน้า (รวม ${totalPages} หน้า)`
                   : ` (ไม่รวมหน้ารูปภาพ · รวม ${totalPages} หน้า)`}
               </div>
             </div>
@@ -229,21 +322,67 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
               type="button"
               onClick={handleToggleShowPhotos}
               className={`px-3 py-1 rounded-lg text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                showPhotos
+                effectiveShowPhotos
                   ? 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100/70'
                   : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
               }`}
             >
-              {showPhotos ? (
+              {effectiveShowPhotos ? (
                 <Eye className="w-3.5 h-3.5 text-sky-600" />
               ) : (
                 <EyeOff className="w-3.5 h-3.5 text-slate-400" />
               )}
-              <span>ส่วนแสดงรูปภาพ (แยกหน้า): {showPhotos ? 'แสดง' : 'ไม่แสดง'}</span>
+              <span>ส่วนแสดงรูปภาพ (แยกหน้า): {effectiveShowPhotos ? 'แสดง' : 'ไม่แสดง'}</span>
             </button>
 
+            {/* Select Before / After Photos Independently */}
+            <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1">
+              <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                เลือกรูป:
+              </span>
+              <label className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 cursor-pointer whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={effectiveShowPhotos && photoReportConfig.showBeforePhoto}
+                  onChange={() => {
+                    if (!showPhotos) {
+                      const next = { ...photoReportConfig, showBeforePhoto: true };
+                      setPhotoReportConfig(next);
+                      saveEquipmentPhotoReportConfig(next);
+                      setShowPhotos(true);
+                      persistShowPhotosFlag(true);
+                    } else {
+                      handleTogglePhotoSide('showBeforePhoto');
+                    }
+                  }}
+                  className="rounded accent-blue-600 cursor-pointer"
+                />
+                <span>ก่อนติดตั้ง</span>
+              </label>
+              <span className="text-slate-300" aria-hidden="true">|</span>
+              <label className="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 cursor-pointer whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={effectiveShowPhotos && photoReportConfig.showAfterPhoto}
+                  onChange={() => {
+                    if (!showPhotos) {
+                      const next = { ...photoReportConfig, showAfterPhoto: true };
+                      setPhotoReportConfig(next);
+                      saveEquipmentPhotoReportConfig(next);
+                      setShowPhotos(true);
+                      persistShowPhotosFlag(true);
+                    } else {
+                      handleTogglePhotoSide('showAfterPhoto');
+                    }
+                  }}
+                  className="rounded accent-emerald-600 cursor-pointer"
+                />
+                <span>หลังติดตั้ง</span>
+              </label>
+            </div>
+
             {/* Photo Page Controls (only when Separate Photo Section is ON) */}
-            {showPhotos && (
+            {effectiveShowPhotos && (
               <>
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-slate-600 whitespace-nowrap">จำนวนรูป / หน้า:</span>
@@ -320,6 +459,63 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
           </div>
         </div>
 
+        {/* Selectable Equipment Metadata Fields Shown With Photos */}
+        {effectiveShowPhotos && (
+          <div className="bg-indigo-50/40 border-t border-slate-200">
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs">
+              <span className="font-semibold text-slate-700 whitespace-nowrap tabular-nums">
+                ข้อมูลอุปกรณ์ที่แสดงไปกับภาพ ({countSelectedPhotoFields(photoReportConfig.fields)}/{EQUIPMENT_PHOTO_FIELD_OPTIONS.length}):
+              </span>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {EQUIPMENT_PHOTO_FIELD_OPTIONS.map((opt) => {
+                  const active = photoReportConfig.fields[opt.key];
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => handleTogglePhotoField(opt.key)}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-indigo-700 text-white border-indigo-700'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {opt.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5 ml-auto text-[11px]">
+                <button
+                  type="button"
+                  onClick={handleResetDefaultPhotoFields}
+                  className="text-slate-600 hover:text-slate-900 underline cursor-pointer whitespace-nowrap"
+                >
+                  ค่าเริ่มต้น
+                </button>
+                <span className="text-slate-300" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => handleSetAllPhotoFields(true)}
+                  className="text-indigo-700 hover:underline font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  เลือกทั้งหมด
+                </button>
+                <span className="text-slate-300" aria-hidden="true">·</span>
+                <button
+                  type="button"
+                  onClick={() => handleSetAllPhotoFields(false)}
+                  className="text-slate-500 hover:text-rose-600 underline cursor-pointer whitespace-nowrap"
+                >
+                  ล้าง
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Font & Image Size Controls Bar */}
         <div className="bg-white border-t border-slate-200">
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
@@ -328,11 +524,11 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
               onFontScaleChange={setFontScale}
               imageScale={imageScale}
               onImageScaleChange={setImageScale}
-              showImageControl={showPhotos}
+              showImageControl={effectiveShowPhotos}
               imageDimensionHint={imageDimensionHint}
               variant="light"
             />
-            {(fontScale > 115 || (showPhotos && imageScale > 110)) && (
+            {(fontScale > 115 || (effectiveShowPhotos && imageScale > 110)) && (
               <span className="text-[11px] text-amber-700 font-medium">
                 หากเนื้อหาสูงเกิน 1 หน้า A4 แนะนำลดจำนวนรายการ/หน้า
               </span>
@@ -389,10 +585,10 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                         </div>
                         <p className="text-[10px] text-slate-500 mt-0.5">
                           ส่วนที่ 1: ตารางรายการอุปกรณ์สินค้าในโครงการ (A4 Portrait)
-                          {showPhotos && photoPages.length > 0
-                            ? ` · รูปก่อน–หลังติดตั้งแยกแสดงหน้า ${photoStartPageNumber}${
+                          {effectiveShowPhotos && photoPages.length > 0
+                            ? ` · รูปภาพอุปกรณ์แยกแสดงหน้า ${photoStartPageNumber}${
                                 totalPages > photoStartPageNumber ? `–${totalPages}` : ''
-                              } โดยอ้างอิงซีเรียลนัมเบอร์และเลขครุภัณฑ์`
+                              }`
                             : ' · แบบตารางรายการอุปกรณ์ (ไม่แสดงส่วนรูปภาพ)'}
                         </p>
                       </div>
@@ -558,14 +754,16 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
         })}
 
         {/* =================================================================
-            PART 2: SEPARATE PHOTO PAGES (6. BEFORE & 7. AFTER INSTALLATION)
-            REFERENCED BY SERIAL NUMBER & ASSET NUMBER
+            PART 2: SEPARATE PHOTO PAGES (BEFORE &/OR AFTER INSTALLATION)
+            WITH USER-SELECTED EQUIPMENT INFO FIELDS
             ================================================================= */}
-        {showPhotos &&
+        {effectiveShowPhotos &&
           photoPages.map((pageEntries, photoPageIdx) => {
             const currentPageNumber = tablePages.length + photoPageIdx + 1;
             const isFirstPhotoPage = photoPageIdx === 0;
             const isLastDocumentPage = currentPageNumber === totalPages;
+            const showBothSides =
+              photoReportConfig.showBeforePhoto && photoReportConfig.showAfterPhoto;
 
             return (
               <section
@@ -573,14 +771,12 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                 className="a4-portrait-sheet mx-auto bg-white shadow-md border border-slate-300 flex flex-col justify-between print:shadow-none print:border-none"
               >
                 <div className="flex-1 flex flex-col">
-                  {/* Photo Section Header (No section numbering prefix) */}
+                  {/* Photo Section Header */}
                   {isFirstPhotoPage ? (
                     <header className="mb-2 pb-1.5 border-b-2 border-slate-900 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-1.5 text-slate-900 font-heading font-bold text-[13px] leading-tight">
                         <Camera className="w-4 h-4 text-blue-700 print:text-slate-900 shrink-0" />
-                        <span>
-                          ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
-                        </span>
+                        <span>{photoSectionTitle}</span>
                       </div>
                       <div className="font-mono text-[10px] text-slate-600 shrink-0 tabular-nums">
                         {project.projectCode} · หน้า {currentPageNumber}/{totalPages}
@@ -589,7 +785,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                   ) : (
                     <header className="mb-2 pb-1.5 border-b border-slate-900 flex items-center justify-between text-[10.5px]">
                       <div className="font-bold text-slate-900 truncate pr-4">
-                        ภาคผนวก: ภาพถ่ายอุปกรณ์ก่อนติดตั้ง และ หลังติดตั้ง (EQUIPMENT PHOTO EVIDENCE)
+                        {photoSectionTitle}
                       </div>
                       <div className="font-mono text-slate-600 shrink-0 tabular-nums">
                         {project.projectCode} · หน้า {currentPageNumber}/{totalPages}
@@ -597,11 +793,11 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                     </header>
                   )}
 
-                  {/* Photo Reference Cards (5 per page by default, no deviceType, no number prefixes) */}
+                  {/* Photo Reference Cards */}
                   {pageEntries.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center border border-dashed border-slate-300 rounded-lg py-16 text-slate-400 text-xs">
                       <ImageIcon className="w-8 h-8 mb-2 opacity-40" />
-                      <span>ไม่พบรายการอุปกรณ์ที่มีรูปถ่ายก่อนหรือหลังติดตั้ง</span>
+                      <span>ไม่พบรายการอุปกรณ์ที่มีรูปถ่ายตามตัวเลือกที่กำหนด</span>
                     </div>
                   ) : (
                     <div className="flex flex-col gap-1.5">
@@ -610,80 +806,70 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                           key={`photo-card-${item.id}`}
                           className="border border-slate-400 rounded-md overflow-hidden bg-white break-inside-avoid"
                         >
-                          {/* Compact 1-line Reference Bar: Item #, Serial Number, Optional Asset Number */}
-                          <div className="bg-slate-100 print:bg-slate-100 border-b border-slate-300 px-2.5 py-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10px]">
-                            <span className="font-mono font-bold text-slate-900 tabular-nums">
-                              ลำดับที่ #{itemNumber}
-                            </span>
-                            <span className="text-slate-300" aria-hidden="true">|</span>
-                            <span>
-                              <span className="font-semibold text-slate-600">ซีเรียลนัมเบอร์ (S/N): </span>
-                              <span className="font-mono font-bold text-slate-950 break-all">
-                                {item.serialNumber || '-'}
-                              </span>
-                            </span>
-                            {item.assetNumber?.trim() && (
-                              <>
-                                <span className="text-slate-300" aria-hidden="true">|</span>
-                                <span>
-                                  <span className="font-semibold text-indigo-700 print:text-slate-700">
-                                    หมายเลขครุภัณฑ์:{' '}
-                                  </span>
-                                  <span className="font-mono font-bold text-indigo-950 print:text-slate-950 break-all">
-                                    {item.assetNumber.trim()}
-                                  </span>
-                                </span>
-                              </>
-                            )}
-                          </div>
+                          {/* User-Selected Equipment Metadata Bar */}
+                          <EquipmentPhotoInfoBar
+                            item={item}
+                            itemNumber={itemNumber}
+                            fields={photoReportConfig.fields}
+                          />
 
-                          {/* Side-by-Side Enlarged Before & After Photos */}
-                          <div className="grid grid-cols-2 divide-x divide-slate-300">
+                          {/* Dynamic 1-Column or 2-Column Before/After Photos */}
+                          <div
+                            className={`grid ${
+                              showBothSides
+                                ? 'grid-cols-2 divide-x divide-slate-300'
+                                : 'grid-cols-1'
+                            }`}
+                          >
                             {/* รูปก่อนติดตั้ง */}
-                            <div className="p-1 flex flex-col">
-                              <div className="text-[9px] font-bold text-blue-900 print:text-slate-900 mb-0.5 text-center leading-tight">
-                                รูปก่อนติดตั้ง (PRE-INSTALLATION)
+                            {photoReportConfig.showBeforePhoto && (
+                              <div className="p-1 flex flex-col">
+                                <div className="text-[9px] font-bold text-blue-900 print:text-slate-900 mb-0.5 text-center leading-tight">
+                                  รูปก่อนติดตั้ง (PRE-INSTALLATION)
+                                </div>
+                                {item.beforeImage ? (
+                                  <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded-xs overflow-hidden flex items-center justify-center">
+                                    <img
+                                      src={item.beforeImage}
+                                      alt={`รูปก่อนติดตั้ง S/N ${item.serialNumber || itemNumber}`}
+                                      className={`w-full h-full ${
+                                        imageFit === 'cover' ? 'object-cover' : 'object-contain'
+                                      }`}
+                                    />
+                                  </div>
+                                ) : (
+                                  <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded-xs flex flex-col items-center justify-center text-slate-400 text-[9px]">
+                                    <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
+                                    <span>ไม่มีภาพก่อนติดตั้ง</span>
+                                  </div>
+                                )}
                               </div>
-                              {item.beforeImage ? (
-                                <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded-xs overflow-hidden flex items-center justify-center">
-                                  <img
-                                    src={item.beforeImage}
-                                    alt={`รูปก่อนติดตั้ง S/N ${item.serialNumber || itemNumber}`}
-                                    className={`w-full h-full ${
-                                      imageFit === 'cover' ? 'object-cover' : 'object-contain'
-                                    }`}
-                                  />
-                                </div>
-                              ) : (
-                                <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded-xs flex flex-col items-center justify-center text-slate-400 text-[9px]">
-                                  <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
-                                  <span>ไม่มีภาพก่อนติดตั้ง</span>
-                                </div>
-                              )}
-                            </div>
+                            )}
 
                             {/* รูปหลังติดตั้ง */}
-                            <div className="p-1 flex flex-col">
-                              <div className="text-[9px] font-bold text-emerald-800 print:text-slate-900 mb-0.5 text-center leading-tight">
-                                รูปหลังติดตั้ง (POST-INSTALLATION)
+                            {photoReportConfig.showAfterPhoto && (
+                              <div className="p-1 flex flex-col">
+                                <div className="text-[9px] font-bold text-emerald-800 print:text-slate-900 mb-0.5 text-center leading-tight">
+                                  รูปหลังติดตั้ง (POST-INSTALLATION)
+                                </div>
+                                {item.afterImage ? (
+                                  <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded-xs overflow-hidden flex items-center justify-center">
+                                    <img
+                                      src={item.afterImage}
+                                      alt={`รูปหลังติดตั้ง S/N ${item.serialNumber || itemNumber}`}
+                                      className={`w-full h-full ${
+                                        imageFit === 'cover' ? 'object-cover' : 'object-contain'
+                                      }`}
+                                    />
+                                  </div>
+                                ) : (
+                                  <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded-xs flex flex-col items-center justify-center text-slate-400 text-[9px]">
+                                    <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
+                                    <span>ไม่มีภาพหลังติดตั้ง</span>
+                                  </div>
+                                )}
                               </div>
-                              {item.afterImage ? (
-                                <div className="w-full rpt-a4-sep-photo-box bg-slate-50 border border-slate-300 rounded-xs overflow-hidden flex items-center justify-center">
-                                  <img
-                                    src={item.afterImage}
-                                    alt={`รูปหลังติดตั้ง S/N ${item.serialNumber || itemNumber}`}
-                                    className={`w-full h-full ${
-                                      imageFit === 'cover' ? 'object-cover' : 'object-contain'
-                                    }`}
-                                  />
-                                </div>
-                              ) : (
-                                <div className="w-full rpt-a4-sep-photo-box border border-dashed border-slate-300 bg-slate-50/50 rounded-xs flex flex-col items-center justify-center text-slate-400 text-[9px]">
-                                  <ImageIcon className="w-4 h-4 mb-0.5 opacity-40" />
-                                  <span>ไม่มีภาพหลังติดตั้ง</span>
-                                </div>
-                              )}
-                            </div>
+                            )}
                           </div>
                         </div>
                       ))}
