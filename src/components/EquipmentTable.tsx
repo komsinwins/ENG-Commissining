@@ -179,6 +179,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [inlineEditingDetailsId, setInlineEditingDetailsId] = useState<string | null>(null);
   const [inlineDetailsDraft, setInlineDetailsDraft] = useState<string>('');
+  const [inlineEditingAreaId, setInlineEditingAreaId] = useState<string | null>(null);
+  const [inlineAreaDraft, setInlineAreaDraft] = useState<string>('');
 
   // Row Reorder & Insert States
   const [targetPosition, setTargetPosition] = useState<number>(1);
@@ -281,6 +283,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     beforeImage: '',
     afterImage: '',
     assetNumber: '',
+    installationArea: '',
     location: '',
     status: 'Pending',
     notes: '',
@@ -302,6 +305,17 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     });
     return Array.from(set);
   }, [catalog.brands, equipmentList]);
+
+  const existingInstallationAreas = useMemo(() => {
+    const set = new Set<string>();
+    equipmentList.forEach((e) => {
+      const area = (e.installationArea || '').trim();
+      if (area) set.add(area);
+    });
+    return Array.from(set).sort((a, b) =>
+      a.localeCompare(b, 'th', { numeric: true, sensitivity: 'base' })
+    );
+  }, [equipmentList]);
 
   const projectIndexMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -330,6 +344,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         (item.details && item.details.toLowerCase().includes(query)) ||
         item.serialNumber.toLowerCase().includes(query) ||
         (item.assetNumber && item.assetNumber.toLowerCase().includes(query)) ||
+        (item.installationArea && item.installationArea.toLowerCase().includes(query)) ||
         (item.location && item.location.toLowerCase().includes(query)) ||
         (item.notes && item.notes.toLowerCase().includes(query));
 
@@ -581,10 +596,11 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       beforeImage: '',
       afterImage: '',
       assetNumber: '',
-      location:
+      installationArea:
         selectedLocation !== 'ALL' && selectedLocation !== UNSPECIFIED_LOCATION_KEY
           ? selectedLocation
           : '',
+      location: '',
       status: 'Pending',
       notes: '',
     });
@@ -617,6 +633,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       beforeImage: '',
       afterImage: '',
       assetNumber: '',
+      installationArea: anchorItem.installationArea || '',
       location: '',
       status: 'Pending',
       notes: '',
@@ -753,6 +770,28 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     onRefresh();
   };
 
+  const handleStartInlineAreaEdit = (item: Equipment) => {
+    setInlineEditingAreaId(item.id);
+    setInlineAreaDraft(item.installationArea || '');
+  };
+
+  const handleCancelInlineArea = () => {
+    setInlineEditingAreaId(null);
+    setInlineAreaDraft('');
+  };
+
+  const handleSaveInlineArea = (item: Equipment, overrideValue?: string) => {
+    const raw = overrideValue !== undefined ? overrideValue : inlineAreaDraft;
+    const updatedItem: Equipment = {
+      ...item,
+      installationArea: raw.trim(),
+    };
+    StorageService.saveEquipment(updatedItem);
+    setInlineEditingAreaId(null);
+    setInlineAreaDraft('');
+    onRefresh();
+  };
+
   const handleOpenEdit = (item: Equipment) => {
     const currentIdx = projectIndexMap.get(item.id) ?? 0;
     setCatalog(StorageService.getEquipmentCatalog());
@@ -769,6 +808,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       ...item,
       details: getDisplayDetails(item),
       assetNumber: item.assetNumber || '',
+      installationArea: item.installationArea || '',
     });
     setIsModalOpen(true);
   };
@@ -876,6 +916,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         beforeImage: form.beforeImage || '',
         afterImage: form.afterImage || '',
         assetNumber: resolveBatchAssetNumber(idx),
+        installationArea: form.installationArea?.trim() || '',
         location: form.location?.trim() || '',
         status: (form.status as CommissionStatus) || 'Pending',
         notes: cleanedDetails ? form.notes?.trim() || '' : '',
@@ -920,6 +961,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       beforeImage: form.beforeImage || '',
       afterImage: form.afterImage || '',
       assetNumber: form.assetNumber?.trim() || '',
+      installationArea: form.installationArea?.trim() || '',
       location: form.location?.trim() || '',
       status: (form.status as CommissionStatus) || 'Pending',
       notes: cleanedDetails ? form.notes?.trim() || '' : '',
@@ -957,6 +999,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       '3. รุ่นอุปกรณ์',
       '4. รายละเอียดอุปกรณ์',
       '5. หมายเลขซีเรียลนัมเบอร์',
+      'พื้นที่ติดตั้ง',
       'ตำแหน่งจุดติดตั้ง',
       ...(showBeforePhotoInTable ? ['6. รูปอุปกรณ์ก่อนการติดตั้ง'] : []),
       '7. รูปอุปกรณ์หลังการติดตั้ง',
@@ -970,6 +1013,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       item.model,
       getDisplayDetails(item),
       item.serialNumber,
+      item.installationArea || '-',
       item.location || '-',
       ...(showBeforePhotoInTable ? [item.beforeImage ? 'มีรูปภาพ' : 'ไม่มี'] : []),
       item.afterImage ? 'มีรูปภาพ' : 'ไม่มี',
@@ -1000,7 +1044,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     return list;
   }, [catalog.brands, form.brand]);
 
-  const totalColsCount = 9 + (showBeforePhotoInTable ? 1 : 0) + (showAssetNumber ? 1 : 0);
+  const totalColsCount = 10 + (showBeforePhotoInTable ? 1 : 0) + (showAssetNumber ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -1159,7 +1203,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
               <Search className="w-4 h-4 absolute left-3.5 top-2.5 text-blue-500/70" />
               <input
                 type="text"
-                placeholder="ค้นหาประเภท, ยี่ห้อ, รุ่น, ตำแหน่งติดตั้ง, ซีเรียล, เลขครุภัณฑ์..."
+                placeholder="ค้นหาประเภท, ยี่ห้อ, รุ่น, พื้นที่ติดตั้ง, จุดติดตั้ง, ซีเรียล, เลขครุภัณฑ์..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-3.5 py-2 text-xs bg-blue-50/35 border border-blue-100 rounded-xl focus:outline-hidden focus:border-blue-500 focus:bg-white transition-colors"
@@ -1337,6 +1381,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 <th className="py-3.5 px-3.5 min-w-[125px]">รุ่นอุปกรณ์</th>
                 <th className="py-3.5 px-3.5 min-w-[200px]">รายละเอียดอุปกรณ์</th>
                 <th className="py-3.5 px-3.5 min-w-[140px]">ซีเรียลนัมเบอร์</th>
+                <th className="py-3.5 px-3.5 min-w-[165px] bg-teal-50/75 text-teal-800">
+                  พื้นที่ติดตั้ง
+                </th>
                 <th className="py-3.5 px-3.5 min-w-[155px]">ตำแหน่งจุดติดตั้ง</th>
                 {showBeforePhotoInTable && (
                   <th className="py-3.5 px-3 text-center min-w-[164px] bg-blue-50/75 text-blue-700">
@@ -1416,7 +1463,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     dragOverId === item.id && dragOverPosition === 'below';
                   const isFlashing = recentlyMovedId === item.id;
                   const isRowDraggable =
-                    inlineEditingDetailsId !== item.id && movingRowId !== item.id;
+                    inlineEditingDetailsId !== item.id &&
+                    inlineEditingAreaId !== item.id &&
+                    movingRowId !== item.id;
 
                   return (
                   <tr
@@ -1601,13 +1650,98 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                       </span>
                     </td>
 
+                    {/* พื้นที่ติดตั้ง (คลิกแก้ไขได้โดยตรงในตาราง) */}
+                    <td className="py-3.5 px-3.5 min-w-[165px] max-w-[210px] bg-teal-50/20">
+                      {inlineEditingAreaId === item.id ? (
+                        <div className="space-y-1.5">
+                          <input
+                            type="text"
+                            autoFocus
+                            value={inlineAreaDraft}
+                            onChange={(e) => setInlineAreaDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.preventDefault();
+                                handleCancelInlineArea();
+                              } else if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSaveInlineArea(item);
+                              }
+                            }}
+                            placeholder="ระบุพื้นที่ติดตั้ง เช่น อาคาร A - ชั้น 1"
+                            className="w-full px-2 py-1 text-xs bg-white border border-teal-500 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-teal-500/20 text-slate-800"
+                          />
+                          {existingInstallationAreas.length > 0 && (
+                            <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                              {existingInstallationAreas.slice(0, 6).map((areaName) => (
+                                <button
+                                  key={areaName}
+                                  type="button"
+                                  onClick={() => handleSaveInlineArea(item, areaName)}
+                                  className="px-1.5 py-0.5 text-[10px] font-medium bg-white hover:bg-teal-50 text-teal-800 border border-teal-200 rounded cursor-pointer truncate max-w-[160px]"
+                                  title={`เลือกพื้นที่: ${areaName}`}
+                                >
+                                  {areaName}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              onClick={handleCancelInlineArea}
+                              className="px-2 py-0.5 text-[10px] font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded cursor-pointer"
+                            >
+                              ยกเลิก
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveInlineArea(item)}
+                              className="px-2 py-0.5 text-[10px] font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded inline-flex items-center gap-0.5 cursor-pointer"
+                            >
+                              <Check className="w-2.5 h-2.5" />
+                              <span>บันทึก</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          onClick={() => handleStartInlineAreaEdit(item)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleStartInlineAreaEdit(item);
+                            }
+                          }}
+                          title="คลิกเพื่อระบุหรือแก้ไขพื้นที่ติดตั้ง"
+                          className="group/area cursor-pointer rounded-lg p-1.5 -m-1.5 hover:bg-teal-50/80 border border-transparent hover:border-teal-200 transition-colors"
+                        >
+                          {item.installationArea?.trim() ? (
+                            <div className="flex items-start gap-1.5 text-teal-950 font-medium leading-snug">
+                              <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
+                              <span className="break-words">{item.installationArea.trim()}</span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic text-[11px]">
+                              + ระบุพื้นที่ติดตั้ง
+                            </span>
+                          )}
+                          <div className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-teal-700 opacity-0 group-hover/area:opacity-100 transition-opacity">
+                            <Edit2 className="w-2.5 h-2.5" />
+                            <span>แก้ไขพื้นที่</span>
+                          </div>
+                        </div>
+                      )}
+                    </td>
+
                     {/* ตำแหน่งจุดติดตั้ง */}
                     <td className="py-4 px-3.5 max-w-[180px]">
                       {item.location ? (
-                        <div className="flex items-start gap-1.5 text-slate-700 leading-snug">
-                          <MapPin className="w-3.5 h-3.5 text-teal-600 shrink-0 mt-0.5" />
-                          <span className="break-words">{item.location}</span>
-                        </div>
+                        <span className="text-slate-700 leading-snug break-words">
+                          {item.location}
+                        </span>
                       ) : (
                         <span className="text-slate-300">-</span>
                       )}
@@ -1963,6 +2097,8 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           onClose={() => setViewingPhotoItem(null)}
           title={`ภาพอุปกรณ์สินค้า: ${viewingPhotoItem.deviceType}`}
           subtitle={`ยี่ห้อ: ${viewingPhotoItem.brand} · รุ่น: ${viewingPhotoItem.model || '-'} · S/N: ${viewingPhotoItem.serialNumber || '-'}${
+            viewingPhotoItem.installationArea ? ` · พื้นที่ติดตั้ง: ${viewingPhotoItem.installationArea}` : ''
+          }${
             viewingPhotoItem.assetNumber ? ` · เลขครุภัณฑ์: ${viewingPhotoItem.assetNumber}` : ''
           }`}
         >
@@ -2423,19 +2559,59 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
             />
           </div>
 
-          {/* ตำแหน่งจุดติดตั้ง */}
-          <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-blue-600" />
-              <span>ตำแหน่งจุดติดตั้ง (Installation Location)</span>
-            </label>
-            <input
-              type="text"
-              placeholder="เช่น โถงลิฟต์ ชั้น 1, ห้อง Server Room ชั้น 2, เสาทางเข้าด้านหน้า"
-              value={form.location || ''}
-              onChange={(e) => setForm({ ...form, location: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-hidden"
-            />
+          {/* พื้นที่ติดตั้ง & ตำแหน่งจุดติดตั้ง */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3.5 bg-teal-50/45 border border-teal-200/80 rounded-xl">
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-teal-950 flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-teal-600" />
+                <span>พื้นที่ติดตั้ง (Installation Area / โซน)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="เช่น อาคาร A - ชั้น 1, ห้อง Server Room, ภายนอกอาคาร"
+                value={form.installationArea || ''}
+                onChange={(e) => setForm({ ...form, installationArea: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white border border-teal-300 rounded-lg focus:border-teal-600 focus:outline-hidden"
+              />
+              {existingInstallationAreas.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] font-medium text-slate-500">เลือกพื้นที่ที่มีในโครงการ:</span>
+                  {existingInstallationAreas.map((areaName) => {
+                    const isSelected = (form.installationArea || '').trim() === areaName;
+                    return (
+                      <button
+                        key={areaName}
+                        type="button"
+                        onClick={() => setForm({ ...form, installationArea: areaName })}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-teal-600 text-white border-teal-600'
+                            : 'bg-white text-teal-800 border-teal-200 hover:bg-teal-50'
+                        }`}
+                      >
+                        {areaName}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1">
+                <span>ตำแหน่งจุดติดตั้ง (Installation Point)</span>
+              </label>
+              <input
+                type="text"
+                placeholder="เช่น โถงลิฟต์ ชั้น 1, เสาทางเข้าด้านหน้า, ตู้ Rack 1"
+                value={form.location || ''}
+                onChange={(e) => setForm({ ...form, location: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:border-blue-600 focus:outline-hidden"
+              />
+              <p className="text-[10px] text-slate-500">
+                ระบุจุดยึดติดเฉพาะตัวอุปกรณ์ภายในพื้นที่ติดตั้ง (แยกจากพื้นที่ติดตั้งเพื่อจัดกลุ่มรายงานได้แม่นยำ)
+              </p>
+            </div>
           </div>
 
           {/* 5. หมายเลขซีเรียลนัมเบอร์ & 8. หมายเลขครุภัณฑ์ */}
@@ -3309,6 +3485,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                     details: 'ความละเอียด 8MP PoE รองรับ AI ตรวจจับบุคคล',
                     serialNumber: 'SN-HKV-882001',
                     assetNumber: 'AST-CCTV-69001',
+                    installationArea: 'อาคาร A - ชั้น 1',
                     location: 'โถงลิฟต์ ชั้น 1',
                     status: 'Passed',
                   };

@@ -196,6 +196,12 @@
           "minLength": 0,
           "maxLength": 150
         },
+        "installationArea": {
+          "type": "string",
+          "description": "Installation area / zone (พื้นที่ติดตั้ง)",
+          "minLength": 0,
+          "maxLength": 200
+        },
         "location": {
           "type": "string",
           "description": "Installation point",

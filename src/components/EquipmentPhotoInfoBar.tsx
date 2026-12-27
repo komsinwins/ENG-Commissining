@@ -90,6 +90,15 @@ export const EquipmentPhotoInfoBar: React.FC<EquipmentPhotoInfoBarProps> = ({
     );
   }
 
+  if (fields.installationArea && item.installationArea?.trim()) {
+    inlineParts.push(
+      <span key="installationArea">
+        <span className="font-semibold text-teal-700 print:text-slate-600">พื้นที่ติดตั้ง: </span>
+        <span className="font-semibold text-slate-900">{item.installationArea.trim()}</span>
+      </span>
+    );
+  }
+
   if (fields.location && item.location?.trim()) {
     inlineParts.push(
       <span key="location">

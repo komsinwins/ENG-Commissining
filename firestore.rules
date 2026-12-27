@@ -132,6 +132,7 @@ service cloud.firestore {
           'details',
           'serialNumber',
           'assetNumber',
+          'installationArea',
           'location',
           'status',
           'notes',
@@ -152,6 +153,7 @@ service cloud.firestore {
         data.details is string && data.details.size() <= 1000 &&
         data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 150 &&
         data.assetNumber is string && data.assetNumber.size() <= 150 &&
+        (!('installationArea' in data) || (data.installationArea is string && data.installationArea.size() <= 200)) &&
         data.location is string && data.location.size() <= 300 &&
         data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
         data.status in ['Pending', 'In Progress', 'Passed', 'Failed'] &&
@@ -367,6 +369,7 @@ service cloud.firestore {
               'details',
               'serialNumber',
               'assetNumber',
+              'installationArea',
               'location',
               'status',
               'notes',

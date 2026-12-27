@@ -945,6 +945,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             <th className="p-2 border-r border-slate-300">3. รุ่น</th>
                             <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
                             <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์ (S/N)</th>
+                            <th className="p-2 border-r border-slate-300">พื้นที่ติดตั้ง</th>
                             <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
                             {showAssetNumber && (
                               <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
@@ -976,6 +977,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                                 <td className="p-2 border-r border-slate-200 font-mono font-bold">
                                   {item.serialNumber || '-'}
                                 </td>
+                                <td className="p-2 border-r border-slate-200 font-semibold text-teal-950 print:text-slate-900">
+                                  {item.installationArea?.trim() || '-'}
+                                </td>
                                 <td className="p-2 border-r border-slate-200">
                                   {item.location || '-'}
                                 </td>
@@ -1003,6 +1007,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     <th className="p-2 border-r border-slate-300">3. รุ่น</th>
                     <th className="p-2 border-r border-slate-300">4. รายละเอียดอุปกรณ์</th>
                     <th className="p-2 border-r border-slate-300">5. ซีเรียลนัมเบอร์ (S/N)</th>
+                    <th className="p-2 border-r border-slate-300">พื้นที่ติดตั้ง</th>
                     <th className="p-2 border-r border-slate-300">ตำแหน่งจุดติดตั้ง</th>
                     {showAssetNumber && (
                       <th className="p-2 border-r border-slate-300">8. หมายเลขครุภัณฑ์</th>
@@ -1025,6 +1030,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                       </td>
                       <td className="p-2 border-r border-slate-200 font-mono font-bold">
                         {item.serialNumber || '-'}
+                      </td>
+                      <td className="p-2 border-r border-slate-200 font-semibold text-teal-950 print:text-slate-900">
+                        {item.installationArea?.trim() || '-'}
                       </td>
                       <td className="p-2 border-r border-slate-200">
                         {item.location || '-'}
@@ -1621,7 +1629,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           activeEquipmentList.length > 0 &&
           (() => {
             const photoEntries = activeEquipmentList
-              .map((eq, idx) => ({ eq, itemNumber: idx + 1, location: eq.location }))
+              .map((eq, idx) => ({ eq, itemNumber: idx + 1, installationArea: eq.installationArea }))
               .filter(({ eq }) =>
                 onlyItemsWithPhotos ? hasSelectedEquipmentPhoto(eq, photoReportConfig) : true
               );
@@ -1640,7 +1648,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             if (selectedEquipmentLocation === 'ALL' && groupEquipmentByLoc) {
               const grouped = groupItemsByLocation<(typeof photoEntries)[number]>(
                 photoEntries,
-                (entry) => entry.eq.location
+                (entry) => entry.eq.installationArea
               );
               grouped.forEach((group) => {
                 for (let i = 0; i < group.items.length; i += ITEMS_PER_PHOTO_PAGE) {

@@ -214,7 +214,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
   const indexedEquipment = useMemo<IndexedEquipment[]>(
     () =>
       activeEquipment.map((item, idx) => {
-        const locationKey = normalizeLocationKey(item.location);
+        const locationKey = normalizeLocationKey(item.installationArea);
         return {
           item,
           itemNumber: idx + 1,
@@ -234,7 +234,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     if (isGroupedAllMode && pageBreakByLocation) {
       const grouped = groupItemsByLocation<IndexedEquipment>(
         indexedEquipment,
-        (entry) => entry.item.location
+        (entry) => entry.item.installationArea
       );
       const pages: TablePageData[] = [];
       grouped.forEach((group) => {
@@ -288,7 +288,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
     if (isGroupedAllMode && pageBreakByLocation) {
       const grouped = groupItemsByLocation<IndexedEquipment>(
         photoEntries,
-        (entry) => entry.item.location
+        (entry) => entry.item.installationArea
       );
       const pages: PhotoPageData[] = [];
       grouped.forEach((group) => {
@@ -753,7 +753,7 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
           const currentPageNumber = pageIndex + 1;
           const isFirstPage = pageIndex === 0;
           const isLastDocumentPage = currentPageNumber === totalPages;
-          const tableColCount = showAssetNumber ? 8 : 7;
+          const tableColCount = showAssetNumber ? 9 : 8;
 
           return (
             <section
@@ -873,40 +873,63 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                     <span>ยังไม่มีรายการอุปกรณ์สินค้าในพื้นที่ที่เลือก</span>
                   </div>
                 ) : (
-                  <table className="w-full border-collapse border border-slate-400 text-[9.5px] table-fixed">
+                  <table className="w-full border-collapse border border-slate-400 text-[9px] table-fixed">
                     <thead>
                       <tr className="bg-slate-800 text-white print:bg-slate-200 print:text-slate-950 font-bold">
-                        <th className="border border-slate-400 py-1.5 px-1 text-center w-[8mm]">
+                        <th className="border border-slate-400 py-1.5 px-1 text-center w-[7mm]">
                           #
                         </th>
-                        <th className="border border-slate-400 py-1.5 px-1.5 text-left w-[26mm]">
+                        <th
+                          className={`border border-slate-400 py-1.5 px-1.5 text-left ${
+                            showAssetNumber ? 'w-[23mm]' : 'w-[25mm]'
+                          }`}
+                        >
                           1. ประเภทอุปกรณ์
                         </th>
-                        <th className="border border-slate-400 py-1.5 px-1.5 text-left w-[18mm]">
+                        <th
+                          className={`border border-slate-400 py-1.5 px-1.5 text-left ${
+                            showAssetNumber ? 'w-[16mm]' : 'w-[17mm]'
+                          }`}
+                        >
                           2. ยี่ห้อ
                         </th>
-                        <th className="border border-slate-400 py-1.5 px-1.5 text-left w-[22mm]">
+                        <th
+                          className={`border border-slate-400 py-1.5 px-1.5 text-left ${
+                            showAssetNumber ? 'w-[19mm]' : 'w-[21mm]'
+                          }`}
+                        >
                           3. รุ่น
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-1.5 text-left ${
-                            showAssetNumber ? 'w-[42mm]' : 'w-[54mm]'
+                            showAssetNumber ? 'w-[35mm]' : 'w-[45mm]'
                           }`}
                         >
                           4. รายละเอียดอุปกรณ์
                         </th>
-                        <th className="border border-slate-400 py-1.5 px-1.5 text-left w-[26mm]">
+                        <th
+                          className={`border border-slate-400 py-1.5 px-1.5 text-left ${
+                            showAssetNumber ? 'w-[24mm]' : 'w-[25mm]'
+                          }`}
+                        >
                           5. ซีเรียลนัมเบอร์ (S/N)
                         </th>
                         <th
                           className={`border border-slate-400 py-1.5 px-1.5 text-left ${
-                            showAssetNumber ? 'w-[26mm]' : 'w-[36mm]'
+                            showAssetNumber ? 'w-[23mm]' : 'w-[25mm]'
+                          }`}
+                        >
+                          พื้นที่ติดตั้ง
+                        </th>
+                        <th
+                          className={`border border-slate-400 py-1.5 px-1.5 text-left ${
+                            showAssetNumber ? 'w-[22mm]' : 'w-[25mm]'
                           }`}
                         >
                           ตำแหน่งจุดติดตั้ง
                         </th>
                         {showAssetNumber && (
-                          <th className="border border-slate-400 py-1.5 px-1.5 text-left w-[22mm]">
+                          <th className="border border-slate-400 py-1.5 px-1.5 text-left w-[21mm]">
                             8. หมายเลขครุภัณฑ์
                           </th>
                         )}
@@ -959,6 +982,9 @@ export const EquipmentA4ReportView: React.FC<EquipmentA4ReportViewProps> = ({
                               </td>
                               <td className="border border-slate-400 py-1.5 px-1.5 font-mono font-bold text-slate-950 break-all leading-snug">
                                 {item.serialNumber || '-'}
+                              </td>
+                              <td className="border border-slate-400 py-1.5 px-1.5 text-teal-950 print:text-slate-950 font-semibold leading-snug break-words">
+                                {item.installationArea?.trim() || '-'}
                               </td>
                               <td className="border border-slate-400 py-1.5 px-1.5 text-slate-900 font-medium leading-snug break-words">
                                 {item.location || '-'}

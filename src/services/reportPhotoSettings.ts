@@ -7,6 +7,7 @@ export type EquipmentPhotoFieldKey =
   | 'deviceType'
   | 'brand'
   | 'model'
+  | 'installationArea'
   | 'location'
   | 'details'
   | 'systemType';
@@ -38,6 +39,7 @@ export const EQUIPMENT_PHOTO_FIELD_OPTIONS: EquipmentPhotoFieldOption[] = [
   { key: 'deviceType', label: 'ประเภทอุปกรณ์', shortLabel: 'ประเภทอุปกรณ์' },
   { key: 'brand', label: 'ยี่ห้ออุปกรณ์', shortLabel: 'ยี่ห้อ' },
   { key: 'model', label: 'รุ่นอุปกรณ์ (Model)', shortLabel: 'รุ่น' },
+  { key: 'installationArea', label: 'พื้นที่ติดตั้ง', shortLabel: 'พื้นที่ติดตั้ง' },
   { key: 'location', label: 'ตำแหน่งจุดติดตั้ง', shortLabel: 'จุดติดตั้ง' },
   { key: 'details', label: 'รายละเอียดอุปกรณ์', shortLabel: 'รายละเอียด' },
   { key: 'systemType', label: 'หมวดหมู่ระบบ', shortLabel: 'ระบบ' },
@@ -50,6 +52,7 @@ export const DEFAULT_EQUIPMENT_PHOTO_FIELDS: EquipmentPhotoFieldsConfig = {
   deviceType: false,
   brand: false,
   model: false,
+  installationArea: false,
   location: false,
   details: false,
   systemType: false,

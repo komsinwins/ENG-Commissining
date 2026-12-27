@@ -513,6 +513,10 @@ export const StorageService = {
         newItem.details = sampleMatch.details;
         updated = true;
       }
+      if (newItem.installationArea === undefined && sampleMatch?.installationArea) {
+        newItem.installationArea = sampleMatch.installationArea;
+        updated = true;
+      }
       return newItem;
     });
     if (updated) {

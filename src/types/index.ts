@@ -128,7 +128,8 @@ export interface Equipment {
   beforeImage?: string;      // 6. รูปอุปกรณ์ก่อนการติดตั้ง
   afterImage?: string;       // 7. รูปอุปกรณ์หลังการติดตั้ง
   assetNumber?: string;      // 8. หมายเลขครุภัณฑ์ (เลือกแสดง/ไม่แสดงได้)
-  location: string;          // จุดติดตั้งของอุปกรณ์
+  installationArea?: string; // พื้นที่ติดตั้ง (อาคาร / ชั้น / โซน / ห้อง)
+  location: string;          // ตำแหน่งจุดติดตั้งของอุปกรณ์
   status: CommissionStatus;  // สถานะคอมมิสชันนิ่ง
   notes?: string;            // หมายเหตุเพิ่มเติม
   sortOrder?: number;        // ลำดับการแสดงผลในตารางและรายงาน

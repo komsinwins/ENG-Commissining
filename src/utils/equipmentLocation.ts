@@ -34,10 +34,12 @@ export function compareLocationKeys(a: string, b: string): number {
   return a.localeCompare(b, 'th', { numeric: true, sensitivity: 'base' });
 }
 
-export function extractLocationOptions(items: { location?: string }[]): LocationOption[] {
+export function extractLocationOptions(
+  items: { installationArea?: string }[]
+): LocationOption[] {
   const countMap = new Map<string, number>();
   items.forEach((item) => {
-    const key = normalizeLocationKey(item.location);
+    const key = normalizeLocationKey(item.installationArea);
     countMap.set(key, (countMap.get(key) || 0) + 1);
   });
 
@@ -50,20 +52,22 @@ export function extractLocationOptions(items: { location?: string }[]): Location
     }));
 }
 
-export function filterEquipmentByLocation<T extends { location?: string }>(
+export function filterEquipmentByLocation<T extends { installationArea?: string }>(
   items: T[],
   selectedLocation: string
 ): T[] {
   if (!selectedLocation || selectedLocation === 'ALL') {
     return items;
   }
-  return items.filter((item) => normalizeLocationKey(item.location) === selectedLocation);
+  return items.filter(
+    (item) => normalizeLocationKey(item.installationArea) === selectedLocation
+  );
 }
 
-export function groupEquipmentByLocation<T extends { location?: string }>(
+export function groupEquipmentByLocation<T extends { installationArea?: string }>(
   items: T[]
 ): EquipmentLocationGroup<T>[] {
-  return groupItemsByLocation(items, (item) => item.location);
+  return groupItemsByLocation<T>(items, (item) => item.installationArea);
 }
 
 export function groupItemsByLocation<T>(
