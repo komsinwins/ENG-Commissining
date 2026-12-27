@@ -62,6 +62,7 @@ interface EquipmentTableProps {
 
 const SHOW_ASSET_STORAGE_KEY = 'commissioning_show_asset_number';
 const SHOW_PHOTOS_STORAGE_KEY = 'commissioning_show_equipment_photos';
+const SHOW_BEFORE_PHOTO_TABLE_STORAGE_KEY = 'commissioning_show_before_photo_in_table';
 
 export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   projectId,
@@ -78,6 +79,16 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
   const [showAssetNumber, setShowAssetNumber] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(SHOW_ASSET_STORAGE_KEY);
+      return saved !== null ? JSON.parse(saved) : true;
+    } catch {
+      return true;
+    }
+  });
+
+  // Toggleable 6. Before Installation photo column visibility in table (persisted)
+  const [showBeforePhotoInTable, setShowBeforePhotoInTable] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(SHOW_BEFORE_PHOTO_TABLE_STORAGE_KEY);
       return saved !== null ? JSON.parse(saved) : true;
     } catch {
       return true;
@@ -210,6 +221,17 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       // ignore localStorage errors
     }
   }, [showPhotosInReport]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        SHOW_BEFORE_PHOTO_TABLE_STORAGE_KEY,
+        JSON.stringify(showBeforePhotoInTable)
+      );
+    } catch {
+      // ignore localStorage errors
+    }
+  }, [showBeforePhotoInTable]);
 
   // Reload catalog whenever equipmentList refreshes (e.g. after Firebase pull)
   useEffect(() => {
@@ -867,7 +889,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       '4. รายละเอียดอุปกรณ์',
       '5. หมายเลขซีเรียลนัมเบอร์',
       'ตำแหน่งจุดติดตั้ง',
-      '6. รูปอุปกรณ์ก่อนการติดตั้ง',
+      ...(showBeforePhotoInTable ? ['6. รูปอุปกรณ์ก่อนการติดตั้ง'] : []),
       '7. รูปอุปกรณ์หลังการติดตั้ง',
       ...(showAssetNumber ? ['8. หมายเลขครุภัณฑ์'] : []),
     ];
@@ -880,7 +902,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
       getDisplayDetails(item),
       item.serialNumber,
       item.location || '-',
-      item.beforeImage ? 'มีรูปภาพ' : 'ไม่มี',
+      ...(showBeforePhotoInTable ? [item.beforeImage ? 'มีรูปภาพ' : 'ไม่มี'] : []),
       item.afterImage ? 'มีรูปภาพ' : 'ไม่มี',
       ...(showAssetNumber ? [item.assetNumber || '-'] : []),
     ]);
@@ -905,7 +927,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     return list;
   }, [catalog.brands, form.brand]);
 
-  const totalColsCount = showAssetNumber ? 11 : 10;
+  const totalColsCount = 9 + (showBeforePhotoInTable ? 1 : 0) + (showAssetNumber ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -926,11 +948,30 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Toggle 6. Before Installation Photo Column */}
+          <button
+            type="button"
+            onClick={() => setShowBeforePhotoInTable((prev) => !prev)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+              showBeforePhotoInTable
+                ? 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100/80'
+                : 'bg-white text-slate-500 border-slate-200/90 hover:bg-slate-50 hover:text-slate-800'
+            }`}
+            title="แสดงหรือซ่อนช่องรูปก่อนติดตั้งในตาราง"
+          >
+            {showBeforePhotoInTable ? (
+              <Eye className="w-3.5 h-3.5 text-blue-600" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+            )}
+            <span>รูปก่อนติดตั้ง: {showBeforePhotoInTable ? 'แสดง' : 'ซ่อน'}</span>
+          </button>
+
           {/* Toggle 8. Asset Number Column */}
           <button
             type="button"
             onClick={() => setShowAssetNumber(!showAssetNumber)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-all inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               showAssetNumber
                 ? 'bg-violet-50 text-violet-700 border-violet-200 hover:bg-violet-100/80'
                 : 'bg-white text-slate-500 border-slate-200/90 hover:bg-slate-50 hover:text-slate-800'
@@ -1097,11 +1138,35 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                 <th className="py-3.5 px-3.5 min-w-[200px]">รายละเอียดอุปกรณ์</th>
                 <th className="py-3.5 px-3.5 min-w-[140px]">ซีเรียลนัมเบอร์</th>
                 <th className="py-3.5 px-3.5 min-w-[155px]">ตำแหน่งจุดติดตั้ง</th>
-                <th className="py-3.5 px-3 text-center min-w-[164px] text-blue-700">
-                  รูปก่อนติดตั้ง
-                </th>
+                {showBeforePhotoInTable && (
+                  <th className="py-3.5 px-3 text-center min-w-[164px] bg-blue-50/75 text-blue-700">
+                    <div className="flex items-center justify-center gap-2">
+                      <span>รูปก่อนติดตั้ง</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowBeforePhotoInTable(false)}
+                        className="text-[10px] font-medium text-blue-500 hover:text-blue-900 underline cursor-pointer whitespace-nowrap"
+                        title="ซ่อนคอลัมน์รูปก่อนติดตั้ง"
+                      >
+                        ซ่อน
+                      </button>
+                    </div>
+                  </th>
+                )}
                 <th className="py-3.5 px-3 text-center min-w-[164px] text-emerald-700">
-                  รูปหลังติดตั้ง
+                  <div className="flex flex-col items-center gap-0.5">
+                    <span>รูปหลังติดตั้ง</span>
+                    {!showBeforePhotoInTable && (
+                      <button
+                        type="button"
+                        onClick={() => setShowBeforePhotoInTable(true)}
+                        className="text-[10px] font-medium text-blue-600 hover:text-blue-800 underline cursor-pointer whitespace-nowrap"
+                        title="แสดงคอลัมน์รูปก่อนติดตั้ง"
+                      >
+                        + แสดงรูปก่อนติดตั้ง
+                      </button>
+                    )}
+                  </div>
                 </th>
                 {showAssetNumber && (
                   <th className="py-3.5 px-3.5 min-w-[138px] bg-violet-50/90 text-violet-800">
@@ -1347,19 +1412,32 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                       )}
                     </td>
 
-                    {/* 6. รูปอุปกรณ์ก่อนการติดตั้ง (ขนาดใหญ่ชัดเจน) */}
-                    <td className="py-3.5 px-3 text-center">
-                      {item.beforeImage ? (
-                        <div className="inline-flex flex-col items-center gap-1.5">
-                          <img
-                            src={item.beforeImage}
-                            alt="รูปอุปกรณ์ก่อนการติดตั้ง"
-                            onClick={() => setViewingPhotoItem(item)}
-                            className="w-36 h-24 rounded-xl object-cover border border-blue-200 hover:border-blue-600 shadow-2xs cursor-pointer transition-all hover:scale-[1.02]"
-                            title="คลิกเพื่อดูภาพขนาดใหญ่"
-                          />
-                          <label className="text-[11px] font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer">
-                            เปลี่ยนรูป
+                    {/* 6. รูปอุปกรณ์ก่อนการติดตั้ง (แสดง/ซ่อนได้) */}
+                    {showBeforePhotoInTable && (
+                      <td className="py-3.5 px-3 text-center">
+                        {item.beforeImage ? (
+                          <div className="inline-flex flex-col items-center gap-1.5">
+                            <img
+                              src={item.beforeImage}
+                              alt="รูปอุปกรณ์ก่อนการติดตั้ง"
+                              onClick={() => setViewingPhotoItem(item)}
+                              className="w-36 h-24 rounded-xl object-cover border border-blue-200 hover:border-blue-600 shadow-2xs cursor-pointer transition-all hover:scale-[1.02]"
+                              title="คลิกเพื่อดูภาพขนาดใหญ่"
+                            />
+                            <label className="text-[11px] font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer">
+                              เปลี่ยนรูป
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleQuickRowImageUpload(e, item, 'beforeImage')}
+                                className="hidden"
+                              />
+                            </label>
+                          </div>
+                        ) : (
+                          <label className="inline-flex flex-col items-center justify-center w-36 h-24 border border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-xl text-[11px] font-medium text-blue-600 hover:text-blue-700 transition-colors cursor-pointer">
+                            <Camera className="w-4 h-4 mb-1 text-blue-500" />
+                            <span>+ อัปโหลดก่อนติดตั้ง</span>
                             <input
                               type="file"
                               accept="image/*"
@@ -1367,20 +1445,9 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
                               className="hidden"
                             />
                           </label>
-                        </div>
-                      ) : (
-                        <label className="inline-flex flex-col items-center justify-center w-36 h-24 border border-dashed border-blue-200 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 rounded-xl text-[11px] font-medium text-blue-600 hover:text-blue-700 transition-colors cursor-pointer">
-                          <Camera className="w-4 h-4 mb-1 text-blue-500" />
-                          <span>+ อัปโหลดก่อนติดตั้ง</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) => handleQuickRowImageUpload(e, item, 'beforeImage')}
-                            className="hidden"
-                          />
-                        </label>
-                      )}
-                    </td>
+                        )}
+                      </td>
+                    )}
 
                     {/* 7. รูปอุปกรณ์หลังการติดตั้ง (ขนาดใหญ่ชัดเจน) */}
                     <td className="py-3.5 px-3 text-center">
@@ -1636,28 +1703,51 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
           }`}
         >
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <span className="text-[11px] text-slate-500">
+                {showBeforePhotoInTable
+                  ? 'แสดงเปรียบเทียบรูปก่อนติดตั้งและหลังติดตั้ง'
+                  : 'แสดงเฉพาะรูปหลังติดตั้ง (ซ่อนรูปก่อนติดตั้งอยู่)'}
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={showBeforePhotoInTable}
+                  onChange={(e) => setShowBeforePhotoInTable(e.target.checked)}
+                  className="rounded accent-blue-600 cursor-pointer"
+                />
+                <span>แสดงรูปก่อนติดตั้ง</span>
+              </label>
+            </div>
+
+            <div
+              className={`grid grid-cols-1 gap-4 ${
+                showBeforePhotoInTable ? 'md:grid-cols-2' : ''
+              }`}
+            >
               {/* 6. Before Installation */}
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-1.5">
-                  <Camera className="w-4 h-4 text-blue-700" />
-                  <span>6. รูปอุปกรณ์ก่อนการติดตั้ง</span>
+              {showBeforePhotoInTable && (
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="text-xs font-semibold text-slate-800 mb-2 flex items-center gap-1.5">
+                    <Camera className="w-4 h-4 text-blue-700" />
+                    <span>6. รูปอุปกรณ์ก่อนการติดตั้ง</span>
+                  </div>
+                  {viewingPhotoItem.beforeImage ? (
+                    <div className="rounded-lg border border-slate-200 bg-white aspect-4/3 flex items-center justify-center overflow-hidden">
+                      <img
+                        src={viewingPhotoItem.beforeImage}
+                        alt="รูปอุปกรณ์ก่อนการติดตั้ง"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="h-48 border border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-400 bg-white">
+                      <ImageIcon className="w-7 h-7 mb-1 opacity-30" />
+                      <span className="text-xs">ไม่มีรูปอุปกรณ์ก่อนติดตั้ง</span>
+                    </div>
+                  )}
                 </div>
-                {viewingPhotoItem.beforeImage ? (
-                  <div className="rounded-lg border border-slate-200 bg-white aspect-4/3 flex items-center justify-center overflow-hidden">
-                    <img
-                      src={viewingPhotoItem.beforeImage}
-                      alt="รูปอุปกรณ์ก่อนการติดตั้ง"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                ) : (
-                  <div className="h-48 border border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-400 bg-white">
-                    <ImageIcon className="w-7 h-7 mb-1 opacity-30" />
-                    <span className="text-xs">ไม่มีรูปอุปกรณ์ก่อนติดตั้ง</span>
-                  </div>
-                )}
-              </div>
+              )}
 
               {/* 7. After Installation */}
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
@@ -2514,49 +2604,76 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
 
           {/* 6. รูปอุปกรณ์ก่อนการติดตั้ง & 7. รูปอุปกรณ์หลังการติดตั้ง */}
           <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-            <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <Camera className="w-4 h-4 text-blue-700" />
-              <span>6. รูปอุปกรณ์ก่อนการติดตั้ง และ 7. รูปอุปกรณ์หลังการติดตั้ง</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Camera className="w-4 h-4 text-blue-700" />
+                <span>
+                  {showBeforePhotoInTable
+                    ? '6. รูปอุปกรณ์ก่อนการติดตั้ง และ 7. รูปอุปกรณ์หลังการติดตั้ง'
+                    : '7. รูปอุปกรณ์หลังการติดตั้ง'}
+                </span>
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-blue-700 font-medium cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={showBeforePhotoInTable}
+                  onChange={(e) => setShowBeforePhotoInTable(e.target.checked)}
+                  className="rounded accent-blue-600 cursor-pointer"
+                />
+                <span>แสดงรูปก่อนติดตั้ง</span>
+              </label>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* 6. Before */}
-              <div className="bg-white p-3 rounded-lg border border-slate-200">
-                <label className="block text-[11px] font-semibold text-slate-800 mb-1.5">
-                  6. รูปอุปกรณ์ก่อนการติดตั้ง
-                </label>
-                {form.beforeImage ? (
-                  <div className="relative rounded-lg overflow-hidden border border-slate-200 h-36 bg-slate-100 flex items-center justify-center">
-                    <img
-                      src={form.beforeImage}
-                      alt="รูปก่อนติดตั้ง"
-                      className="w-full h-full object-contain"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setForm({ ...form, beforeImage: '' })}
-                      className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded-full cursor-pointer"
-                      title="ลบรูปก่อนติดตั้ง"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex flex-col items-center justify-center h-36 border border-dashed border-slate-300 hover:border-blue-600 rounded-lg cursor-pointer bg-slate-50 hover:bg-blue-50/40 transition-colors">
-                    <Upload className="w-5 h-5 text-blue-700 mb-1" />
-                    <span className="text-[11px] font-semibold text-slate-700">
-                      อัปโหลดรูปก่อนติดตั้ง
-                    </span>
-                    <span className="text-[10px] text-slate-400">JPG / PNG ความคมชัดสูงสำหรับพิมพ์ A4</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleImageUpload(e, 'beforeImage')}
-                      className="hidden"
-                    />
-                  </label>
-                )}
+            {!showBeforePhotoInTable && form.beforeImage && (
+              <div className="text-[11px] text-blue-700 bg-blue-50/70 border border-blue-200/80 rounded-lg px-2.5 py-1.5">
+                รายการนี้มีรูปก่อนติดตั้งที่บันทึกไว้แล้ว (ติ๊ก &quot;แสดงรูปก่อนติดตั้ง&quot; หากต้องการดูหรือแก้ไข)
               </div>
+            )}
+
+            <div
+              className={`grid grid-cols-1 gap-3 ${
+                showBeforePhotoInTable ? 'sm:grid-cols-2' : ''
+              }`}
+            >
+              {/* 6. Before */}
+              {showBeforePhotoInTable && (
+                <div className="bg-white p-3 rounded-lg border border-slate-200">
+                  <label className="block text-[11px] font-semibold text-slate-800 mb-1.5">
+                    6. รูปอุปกรณ์ก่อนการติดตั้ง
+                  </label>
+                  {form.beforeImage ? (
+                    <div className="relative rounded-lg overflow-hidden border border-slate-200 h-36 bg-slate-100 flex items-center justify-center">
+                      <img
+                        src={form.beforeImage}
+                        alt="รูปก่อนติดตั้ง"
+                        className="w-full h-full object-contain"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, beforeImage: '' })}
+                        className="absolute top-1.5 right-1.5 p-1 bg-rose-600 hover:bg-rose-700 text-white rounded-full cursor-pointer"
+                        title="ลบรูปก่อนติดตั้ง"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex flex-col items-center justify-center h-36 border border-dashed border-slate-300 hover:border-blue-600 rounded-lg cursor-pointer bg-slate-50 hover:bg-blue-50/40 transition-colors">
+                      <Upload className="w-5 h-5 text-blue-700 mb-1" />
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        อัปโหลดรูปก่อนติดตั้ง
+                      </span>
+                      <span className="text-[10px] text-slate-400">JPG / PNG ความคมชัดสูงสำหรับพิมพ์ A4</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleImageUpload(e, 'beforeImage')}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
 
               {/* 7. After */}
               <div className="bg-white p-3 rounded-lg border border-slate-200">
