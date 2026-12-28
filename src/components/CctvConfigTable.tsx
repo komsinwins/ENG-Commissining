@@ -959,32 +959,66 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         className: 'min-w-[160px] leading-snug break-words',
       });
     }
-    if (reportFields.ipAddress) {
+    const activeNetworkCount =
+      (reportFields.ipAddress ? 1 : 0) +
+      (reportFields.subnetMask ? 1 : 0) +
+      (reportFields.gateway ? 1 : 0) +
+      (reportFields.macAddress ? 1 : 0);
+    if (activeNetworkCount > 0) {
+      const singleHeader = reportFields.ipAddress
+        ? 'IP Address'
+        : reportFields.subnetMask
+        ? 'Subnet Mask'
+        : reportFields.gateway
+        ? 'Gateway'
+        : 'MAC Address';
       cols.push({
-        header: 'IP Address',
-        accessor: (item) => item.ipAddress,
-        className: 'font-mono font-bold text-blue-900 whitespace-nowrap',
-      });
-    }
-    if (reportFields.subnetMask) {
-      cols.push({
-        header: 'Subnet Mask',
-        accessor: (item) => item.subnetMask || '-',
-        className: 'font-mono whitespace-nowrap',
-      });
-    }
-    if (reportFields.gateway) {
-      cols.push({
-        header: 'Gateway',
-        accessor: (item) => item.gateway || '-',
-        className: 'font-mono whitespace-nowrap',
-      });
-    }
-    if (reportFields.macAddress) {
-      cols.push({
-        header: 'MAC Address',
-        accessor: (item) => item.macAddress || '-',
-        className: 'font-mono whitespace-nowrap',
+        header: activeNetworkCount === 1 ? singleHeader : 'ข้อมูลเครือข่าย',
+        accessor: (item) => (
+          <div className="space-y-0.5 leading-tight whitespace-nowrap tabular-nums">
+            {reportFields.ipAddress && (
+              <div className="font-bold text-blue-900">
+                {activeNetworkCount > 1 && (
+                  <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                    IP:
+                  </span>
+                )}
+                {item.ipAddress || '-'}
+              </div>
+            )}
+            {reportFields.subnetMask && (
+              <div className="text-slate-700">
+                {activeNetworkCount > 1 && (
+                  <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                    SM:
+                  </span>
+                )}
+                {item.subnetMask || '-'}
+              </div>
+            )}
+            {reportFields.gateway && (
+              <div className="text-slate-700">
+                {activeNetworkCount > 1 && (
+                  <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                    GW:
+                  </span>
+                )}
+                {item.gateway || '-'}
+              </div>
+            )}
+            {reportFields.macAddress && (
+              <div className="text-slate-600">
+                {activeNetworkCount > 1 && (
+                  <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                    MAC:
+                  </span>
+                )}
+                {item.macAddress || '-'}
+              </div>
+            )}
+          </div>
+        ),
+        className: 'font-mono',
       });
     }
     if (reportFields.firmware) {

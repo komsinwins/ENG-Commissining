@@ -1491,9 +1491,26 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           );
           const showCctvTable = activeTableFields.length > 0;
           const showBrandModelCol = cctvReportFields.brand || cctvReportFields.model;
+          const activeNetworkCount =
+            (cctvReportFields.ipAddress ? 1 : 0) +
+            (cctvReportFields.subnetMask ? 1 : 0) +
+            (cctvReportFields.gateway ? 1 : 0) +
+            (cctvReportFields.macAddress ? 1 : 0);
+          const showNetworkCol = activeNetworkCount > 0;
           const activeColCount =
             activeTableFields.length -
-            (cctvReportFields.brand && cctvReportFields.model ? 1 : 0);
+            (cctvReportFields.brand && cctvReportFields.model ? 1 : 0) -
+            (activeNetworkCount > 1 ? activeNetworkCount - 1 : 0);
+          const networkColHeader =
+            activeNetworkCount === 1
+              ? cctvReportFields.ipAddress
+                ? 'IP Address'
+                : cctvReportFields.subnetMask
+                ? 'Subnet Mask'
+                : cctvReportFields.gateway
+                ? 'Gateway'
+                : 'MAC Address'
+              : 'ข้อมูลเครือข่าย (IP / Subnet / GW / MAC)';
           const cctvTableTextClass =
             activeColCount >= 11
               ? 'text-[9.5px] leading-[1.35]'
@@ -1546,17 +1563,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                         {cctvReportFields.location && (
                           <th className={`${cctvCellPad} border-r border-slate-300 min-w-[160px] w-[20%]`}>จุดติดตั้ง</th>
                         )}
-                        {cctvReportFields.ipAddress && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>IP Address</th>
-                        )}
-                        {cctvReportFields.subnetMask && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Subnet Mask</th>
-                        )}
-                        {cctvReportFields.gateway && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Gateway</th>
-                        )}
-                        {cctvReportFields.macAddress && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>MAC Address</th>
+                        {showNetworkCol && (
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>
+                            {activeNetworkCount === 1 ? networkColHeader : 'ข้อมูลเครือข่าย'}
+                          </th>
                         )}
                         {cctvReportFields.firmware && (
                           <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Firmware</th>
@@ -1625,24 +1635,50 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               {c.location || '-'}
                             </td>
                           )}
-                          {cctvReportFields.ipAddress && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono font-bold text-blue-900 whitespace-nowrap tabular-nums`}>
-                              {c.ipAddress}
-                            </td>
-                          )}
-                          {cctvReportFields.subnetMask && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
-                              {c.subnetMask || '-'}
-                            </td>
-                          )}
-                          {cctvReportFields.gateway && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
-                              {c.gateway || '-'}
-                            </td>
-                          )}
-                          {cctvReportFields.macAddress && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
-                              {c.macAddress || '-'}
+                          {showNetworkCol && (
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono leading-tight whitespace-nowrap tabular-nums`}>
+                              <div className="space-y-0.5">
+                                {cctvReportFields.ipAddress && (
+                                  <div className="font-bold text-blue-900">
+                                    {activeNetworkCount > 1 && (
+                                      <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                                        IP:
+                                      </span>
+                                    )}
+                                    {c.ipAddress || '-'}
+                                  </div>
+                                )}
+                                {cctvReportFields.subnetMask && (
+                                  <div className="text-slate-700">
+                                    {activeNetworkCount > 1 && (
+                                      <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                                        SM:
+                                      </span>
+                                    )}
+                                    {c.subnetMask || '-'}
+                                  </div>
+                                )}
+                                {cctvReportFields.gateway && (
+                                  <div className="text-slate-700">
+                                    {activeNetworkCount > 1 && (
+                                      <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                                        GW:
+                                      </span>
+                                    )}
+                                    {c.gateway || '-'}
+                                  </div>
+                                )}
+                                {cctvReportFields.macAddress && (
+                                  <div className="text-slate-600">
+                                    {activeNetworkCount > 1 && (
+                                      <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">
+                                        MAC:
+                                      </span>
+                                    )}
+                                    {c.macAddress || '-'}
+                                  </div>
+                                )}
+                              </div>
                             </td>
                           )}
                           {cctvReportFields.firmware && (
