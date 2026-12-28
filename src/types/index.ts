@@ -172,10 +172,14 @@ export interface IpSetting {
 export interface CctvConfig {
   id: string;
   projectId: string;
-  cameraId: string;          // รหัสกล้อง (e.g. CAM-01)
+  equipmentId?: string;      // อ้างอิง ID อุปกรณ์สินค้าในโครงการ
+  cameraId: string;          // ชื่อกล้อง (e.g. CAM-01)
+  brand?: string;            // ยี่ห้อกล้อง
+  model?: string;            // รุ่นกล้อง
+  serialNumber?: string;     // ซีเรียลนัมเบอร์ (S/N)
   cameraDetails?: string;    // รายละเอียดกล้อง (ยี่ห้อ/รุ่น/เลนส์/IR/สเปก)
   location: string;          // ตำแหน่งติดตั้ง
-  cameraType: 'Dome' | 'Bullet' | 'PTZ' | 'Turret' | 'Fisheye' | 'Thermal' | 'Speed Dome' | 'Other';
+  cameraType: string;
   ipAddress: string;         // IP Address
   subnetMask?: string;       // Subnet Mask
   gateway?: string;          // Gateway

@@ -1176,12 +1176,18 @@ export const StorageService = {
           cameraId: cam.cameraId,
           cameraName: `กล้อง ${cam.location}`,
           location: cam.location,
-          modelBrand: cam.cameraDetails || `${cam.cameraType} (${cam.resolution})`,
+          modelBrand:
+            [cam.brand, cam.model].filter(Boolean).join(' ') ||
+            cam.cameraDetails ||
+            `${cam.cameraType} (${cam.resolution})`,
           ipAddress: cam.ipAddress,
           installationImage: cam.installationImage || '',
           viewAngleImage: cam.viewAngleImage || '',
           details: [
             `ดึงข้อมูลจากตารางกล้อง CCTV`,
+            cam.brand ? `ยี่ห้อ: ${cam.brand}` : '',
+            cam.model ? `รุ่น: ${cam.model}` : '',
+            cam.serialNumber ? `S/N: ${cam.serialNumber}` : '',
             cam.cameraDetails ? `รายละเอียด: ${cam.cameraDetails}` : '',
             `Resolution: ${cam.resolution}`,
             cam.subnetMask ? `Subnet: ${cam.subnetMask}` : '',

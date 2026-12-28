@@ -17,8 +17,9 @@ import {
   Image as ImageIcon,
   X,
   SlidersHorizontal,
+  Link2,
 } from 'lucide-react';
-import { CctvConfig, CommissionStatus } from '../types';
+import { CctvConfig, CommissionStatus, Equipment } from '../types';
 import { StorageService } from '../services/storageService';
 import { Modal } from './Modal';
 import { TablePdfExportModal, ColumnDef } from './TablePdfExportModal';
@@ -32,15 +33,25 @@ import {
   loadCctvReportFields,
   saveCctvReportFields,
 } from '../utils/cctvReportFields';
+import {
+  DEFAULT_CCTV_CAMERA_TYPES,
+  loadCctvCameraTypes,
+  saveCctvCameraTypes,
+} from '../utils/cctvCameraTypes';
 
 interface CctvConfigTableProps {
   projectId: string;
   cctvList: CctvConfig[];
+  equipmentList?: Equipment[];
   onRefresh: () => void;
 }
 
 const DEFAULT_FORM: Partial<CctvConfig> = {
+  equipmentId: '',
   cameraId: '',
+  brand: '',
+  model: '',
+  serialNumber: '',
   cameraDetails: '',
   location: '',
   cameraType: 'Dome',
@@ -65,6 +76,7 @@ const DEFAULT_FORM: Partial<CctvConfig> = {
 export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   projectId,
   cctvList,
+  equipmentList,
   onRefresh,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -76,8 +88,136 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [viewingPhotoItem, setViewingPhotoItem] = useState<CctvConfig | null>(null);
   const [reportFields, setReportFields] = useState<CctvReportFields>(loadCctvReportFields);
+  const [cameraTypes, setCameraTypes] = useState<string[]>(loadCctvCameraTypes);
+  const [showManageCameraTypes, setShowManageCameraTypes] = useState(false);
+  const [newCameraTypeName, setNewCameraTypeName] = useState('');
+  const [cameraTypeError, setCameraTypeError] = useState('');
+  const [equipmentFilterMode, setEquipmentFilterMode] = useState<'CCTV' | 'ALL'>('CCTV');
 
   const [form, setForm] = useState<Partial<CctvConfig>>(DEFAULT_FORM);
+
+  const projectEquipments = useMemo(() => {
+    return equipmentList ?? StorageService.getEquipment(projectId);
+  }, [equipmentList, projectId]);
+
+  const selectableEquipments = useMemo(() => {
+    if (equipmentFilterMode === 'ALL') return projectEquipments;
+    const cctvOnly = projectEquipments.filter((eq) => {
+      const hay = `${eq.systemType} ${eq.deviceType} ${eq.model} ${eq.details || ''}`.toLowerCase();
+      return (
+        eq.systemType === 'CCTV' ||
+        hay.includes('กล้อง') ||
+        hay.includes('camera') ||
+        hay.includes('cctv') ||
+        hay.includes('dome') ||
+        hay.includes('bullet') ||
+        hay.includes('ptz')
+      );
+    });
+    return cctvOnly.length > 0 ? cctvOnly : projectEquipments;
+  }, [projectEquipments, equipmentFilterMode]);
+
+  const usedEquipmentIds = useMemo(() => {
+    const map = new Map<string, string>();
+    cctvList.forEach((cam) => {
+      if (editingItem && cam.id === editingItem.id) return;
+      if (cam.equipmentId) map.set(cam.equipmentId, cam.cameraId);
+      if (cam.serialNumber) map.set(`sn:${cam.serialNumber.toLowerCase()}`, cam.cameraId);
+    });
+    return map;
+  }, [cctvList, editingItem]);
+
+  const equipmentLocationSuggestions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          projectEquipments
+            .map((eq) => (eq.location || eq.installationArea || '').trim())
+            .filter(Boolean)
+        )
+      ),
+    [projectEquipments]
+  );
+
+  const equipmentBrandSuggestions = useMemo(
+    () => Array.from(new Set(projectEquipments.map((eq) => (eq.brand || '').trim()).filter(Boolean))),
+    [projectEquipments]
+  );
+
+  const equipmentModelSuggestions = useMemo(
+    () => Array.from(new Set(projectEquipments.map((eq) => (eq.model || '').trim()).filter(Boolean))),
+    [projectEquipments]
+  );
+
+  const equipmentSerialSuggestions = useMemo(
+    () =>
+      Array.from(
+        new Set(projectEquipments.map((eq) => (eq.serialNumber || '').trim()).filter(Boolean))
+      ),
+    [projectEquipments]
+  );
+
+  const handleSelectEquipmentRef = (eqId: string) => {
+    if (!eqId) {
+      setForm((prev) => ({ ...prev, equipmentId: '' }));
+      return;
+    }
+    const eq = projectEquipments.find((item) => item.id === eqId);
+    if (!eq) return;
+    setForm((prev) => ({
+      ...prev,
+      equipmentId: eq.id,
+      location: (eq.location || eq.installationArea || prev.location || '').trim(),
+      brand: (eq.brand || '').trim(),
+      model: (eq.model || '').trim(),
+      serialNumber: (eq.serialNumber || '').trim(),
+    }));
+  };
+
+  const updateCameraTypes = (next: string[]) => {
+    setCameraTypes(next);
+    saveCctvCameraTypes(next);
+  };
+
+  const handleAddCameraType = () => {
+    const trimmed = newCameraTypeName.trim();
+    if (!trimmed) {
+      setCameraTypeError('กรุณากรอกชื่อประเภทกล้อง');
+      return;
+    }
+    const exists = cameraTypes.some((t) => t.toLowerCase() === trimmed.toLowerCase());
+    if (exists) {
+      setCameraTypeError('มีประเภทกล้องนี้อยู่แล้ว');
+      return;
+    }
+    const next = [...cameraTypes, trimmed];
+    updateCameraTypes(next);
+    setForm((prev) => ({ ...prev, cameraType: trimmed }));
+    setNewCameraTypeName('');
+    setCameraTypeError('');
+  };
+
+  const handleDeleteCameraType = (typeToDelete: string) => {
+    if (cameraTypes.length <= 1) {
+      setCameraTypeError('ต้องมีประเภทกล้องอย่างน้อย 1 รายการ');
+      return;
+    }
+    const next = cameraTypes.filter((t) => t !== typeToDelete);
+    updateCameraTypes(next);
+    if (form.cameraType === typeToDelete) {
+      setForm((prev) => ({ ...prev, cameraType: next[0] || '' }));
+    }
+    setCameraTypeError('');
+  };
+
+  const handleResetCameraTypes = () => {
+    const next = [...DEFAULT_CCTV_CAMERA_TYPES];
+    updateCameraTypes(next);
+    if (!next.includes(form.cameraType || '')) {
+      setForm((prev) => ({ ...prev, cameraType: next[0] }));
+    }
+    setCameraTypeError('');
+  };
 
   const filteredItems = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
@@ -85,6 +225,9 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       const matchSearch =
         !q ||
         item.cameraId.toLowerCase().includes(q) ||
+        (item.brand || '').toLowerCase().includes(q) ||
+        (item.model || '').toLowerCase().includes(q) ||
+        (item.serialNumber || '').toLowerCase().includes(q) ||
         (item.cameraDetails || '').toLowerCase().includes(q) ||
         item.location.toLowerCase().includes(q) ||
         item.ipAddress.toLowerCase().includes(q) ||
@@ -117,6 +260,10 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       ipAddress: `192.168.20.${100 + nextNum}`,
       nvrChannel: nextNum,
     });
+    setEquipmentFilterMode('CCTV');
+    setShowManageCameraTypes(false);
+    setNewCameraTypeName('');
+    setCameraTypeError('');
     setIsModalOpen(true);
   };
 
@@ -124,6 +271,10 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     setEditingItem(item);
     setForm({
       ...item,
+      equipmentId: item.equipmentId || '',
+      brand: item.brand || '',
+      model: item.model || '',
+      serialNumber: item.serialNumber || '',
       cameraDetails: item.cameraDetails || '',
       subnetMask: item.subnetMask || '',
       gateway: item.gateway || '',
@@ -132,6 +283,10 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       installationImage: item.installationImage || '',
       viewAngleImage: item.viewAngleImage || '',
     });
+    setEquipmentFilterMode('CCTV');
+    setShowManageCameraTypes(false);
+    setNewCameraTypeName('');
+    setCameraTypeError('');
     setIsModalOpen(true);
   };
 
@@ -174,10 +329,14 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     const newItem: CctvConfig = {
       id: editingItem ? editingItem.id : `cctv-${Date.now()}`,
       projectId,
+      equipmentId: form.equipmentId || '',
       cameraId: form.cameraId.trim(),
+      brand: (form.brand || '').trim(),
+      model: (form.model || '').trim(),
+      serialNumber: (form.serialNumber || '').trim(),
       cameraDetails: (form.cameraDetails || '').trim(),
       location: (form.location || '').trim(),
-      cameraType: form.cameraType || 'Dome',
+      cameraType: form.cameraType || cameraTypes[0] || 'Dome',
       ipAddress: form.ipAddress.trim(),
       subnetMask: (form.subnetMask || '').trim(),
       gateway: (form.gateway || '').trim(),
@@ -210,9 +369,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
   const handleExportCSV = () => {
     const headers = [
-      'รหัสกล้อง (Camera ID)',
+      'ชื่อกล้อง',
+      'ยี่ห้อ',
+      'รุ่น',
+      'ซีเรียลนัมเบอร์ (S/N)',
       'รายละเอียดกล้อง',
-      'ตำแหน่งติดตั้ง',
+      'จุดติดตั้ง',
       'ประเภทกล้อง',
       'IP Address',
       'Subnet Mask',
@@ -234,6 +396,9 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
     const rows = filteredItems.map((item) => [
       item.cameraId,
+      item.brand || '',
+      item.model || '',
+      item.serialNumber || '',
       item.cameraDetails || '',
       item.location,
       item.cameraType,
@@ -295,13 +460,34 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     const cols: ColumnDef<CctvConfig>[] = [];
     if (reportFields.cameraId) {
       cols.push({
-        header: 'รหัส / ประเภทกล้อง',
+        header: 'ชื่อกล้อง / ประเภทกล้อง',
         accessor: (item) => (
           <div>
             <div className="font-mono font-bold text-slate-900">{item.cameraId}</div>
             <div className="text-[10px] text-slate-500">{item.cameraType}</div>
           </div>
         ),
+      });
+    }
+    if (reportFields.brand) {
+      cols.push({
+        header: 'ยี่ห้อ',
+        accessor: (item) => item.brand || '-',
+        className: 'whitespace-nowrap',
+      });
+    }
+    if (reportFields.model) {
+      cols.push({
+        header: 'รุ่น',
+        accessor: (item) => item.model || '-',
+        className: 'font-mono whitespace-nowrap',
+      });
+    }
+    if (reportFields.serialNumber) {
+      cols.push({
+        header: 'ซีเรียลนัมเบอร์',
+        accessor: (item) => item.serialNumber || '-',
+        className: 'font-mono whitespace-nowrap',
       });
     }
     if (reportFields.cameraDetails) {
@@ -312,7 +498,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     }
     if (reportFields.location) {
       cols.push({
-        header: 'ตำแหน่งติดตั้ง',
+        header: 'จุดติดตั้ง',
         accessor: (item) => item.location || '-',
       });
     }
@@ -466,7 +652,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
-              placeholder="ค้นหา รหัสกล้อง, รายละเอียด, ตำแหน่ง, IP, MAC, Firmware..."
+              placeholder="ค้นหา ชื่อกล้อง, ยี่ห้อ, รุ่น, S/N, จุดติดตั้ง, IP, MAC, Firmware..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
@@ -520,9 +706,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-800 text-slate-200 font-bold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-3 whitespace-nowrap">รหัสกล้อง</th>
+                <th className="py-3 px-3 whitespace-nowrap">ชื่อกล้อง</th>
+                <th className="py-3 px-3 whitespace-nowrap">ยี่ห้อ</th>
+                <th className="py-3 px-3 whitespace-nowrap">รุ่น</th>
+                <th className="py-3 px-3 whitespace-nowrap">ซีเรียลนัมเบอร์</th>
                 <th className="py-3 px-3 min-w-[180px]">รายละเอียดกล้อง</th>
-                <th className="py-3 px-3 min-w-[140px]">ตำแหน่งติดตั้ง</th>
+                <th className="py-3 px-3 min-w-[140px]">จุดติดตั้ง</th>
                 <th className="py-3 px-3 whitespace-nowrap">ชนิดกล้อง</th>
                 <th className="py-3 px-3 whitespace-nowrap">IP Address (Port)</th>
                 <th className="py-3 px-3 whitespace-nowrap">Subnet Mask</th>
@@ -540,7 +729,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-8 text-center text-slate-400">
+                  <td colSpan={18} className="py-8 text-center text-slate-400">
                     <Camera className="w-8 h-8 mx-auto mb-2 opacity-40" />
                     ยังไม่มีข้อมูลตั้งค่ากล้อง CCTV ในตารางนี้
                   </td>
@@ -553,6 +742,15 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                         <Video className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                         {item.cameraId}
                       </div>
+                    </td>
+                    <td className="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">
+                      {item.brand || <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-800 whitespace-nowrap">
+                      {item.model || <span className="text-slate-300">-</span>}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
+                      {item.serialNumber || <span className="text-slate-300">-</span>}
                     </td>
                     <td className="py-3 px-3 text-slate-700 max-w-[240px]">
                       {item.cameraDetails ? (
@@ -749,18 +947,120 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingItem ? 'แก้ไขการตั้งค่ากล้อง CCTV' : 'เพิ่มการตั้งค่ากล้อง CCTV'}
-        subtitle="4. ตารางการตั้งค่ากล้อง CCTV (รายละเอียดกล้อง, IP, Subnet Mask, Gateway, MAC, Firmware, ภาพจุดติดตั้ง/มุมภาพ)"
+        subtitle="4. ตารางการตั้งค่ากล้อง CCTV (อ้างอิงอุปกรณ์โครงการได้: จุดติดตั้ง, ยี่ห้อ, รุ่น, ซีเรียลนัมเบอร์)"
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-slate-800">
+          {/* Reference from Project Equipment Table */}
+          <div className="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                <Link2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span>อ้างอิงข้อมูลจากตารางอุปกรณ์สินค้าในโครงการ</span>
+              </div>
+              <div className="inline-flex items-center rounded-lg border border-indigo-200 bg-white overflow-hidden text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setEquipmentFilterMode('CCTV')}
+                  className={`px-2.5 py-0.5 cursor-pointer transition-colors ${
+                    equipmentFilterMode === 'CCTV'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-indigo-700 hover:bg-indigo-50'
+                  }`}
+                >
+                  กลุ่มกล้อง CCTV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEquipmentFilterMode('ALL')}
+                  className={`px-2.5 py-0.5 cursor-pointer transition-colors ${
+                    equipmentFilterMode === 'ALL'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-indigo-700 hover:bg-indigo-50'
+                  }`}
+                >
+                  ทั้งหมด ({projectEquipments.length})
+                </button>
+              </div>
+            </div>
+
+            {projectEquipments.length === 0 ? (
+              <p className="text-[11px] text-indigo-700/80">
+                ยังไม่มีรายการอุปกรณ์สินค้าในโครงการนี้ (สามารถกรอกข้อมูลด้วยตนเองได้ด้านล่าง)
+              </p>
+            ) : (
+              <>
+                <select
+                  value={form.equipmentId || ''}
+                  onChange={(e) => handleSelectEquipmentRef(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                >
+                  <option value="">-- เลือกอุปกรณ์เพื่อเติมจุดติดตั้ง, ยี่ห้อ, รุ่น, ซีเรียลนัมเบอร์ อัตโนมัติ --</option>
+                  {selectableEquipments.map((eq) => {
+                    const usedBy =
+                      usedEquipmentIds.get(eq.id) ||
+                      (eq.serialNumber
+                        ? usedEquipmentIds.get(`sn:${eq.serialNumber.toLowerCase()}`)
+                        : undefined);
+                    const locText = eq.location || eq.installationArea || '-';
+                    const labelParts = [
+                      [eq.brand, eq.model].filter(Boolean).join(' ') || eq.deviceType,
+                      eq.serialNumber ? `S/N: ${eq.serialNumber}` : 'ไม่มี S/N',
+                      `จุดติดตั้ง: ${locText}`,
+                      usedBy ? `(ใช้งานกับ ${usedBy})` : '',
+                    ].filter(Boolean);
+                    return (
+                      <option key={eq.id} value={eq.id}>
+                        {labelParts.join(' | ')}
+                      </option>
+                    );
+                  })}
+                </select>
+                {form.equipmentId && (
+                  <div className="flex items-center justify-between text-[11px] text-indigo-800">
+                    <span>ดึงข้อมูลจุดติดตั้ง, ยี่ห้อ, รุ่น และซีเรียลนัมเบอร์เรียบร้อยแล้ว (แก้ไขเพิ่มเติมได้)</span>
+                    <button
+                      type="button"
+                      onClick={() => setForm((prev) => ({ ...prev, equipmentId: '' }))}
+                      className="text-rose-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      ยกเลิกการอ้างอิง
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <datalist id="cctv-eq-locations">
+            {equipmentLocationSuggestions.map((val) => (
+              <option key={val} value={val} />
+            ))}
+          </datalist>
+          <datalist id="cctv-eq-brands">
+            {equipmentBrandSuggestions.map((val) => (
+              <option key={val} value={val} />
+            ))}
+          </datalist>
+          <datalist id="cctv-eq-models">
+            {equipmentModelSuggestions.map((val) => (
+              <option key={val} value={val} />
+            ))}
+          </datalist>
+          <datalist id="cctv-eq-serials">
+            {equipmentSerialSuggestions.map((val) => (
+              <option key={val} value={val} />
+            ))}
+          </datalist>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                รหัสกล้อง (Camera ID) <span className="text-red-500">*</span>
+                ชื่อกล้อง <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
                 required
-                placeholder="เช่น CAM-FL01-01"
+                placeholder="เช่น CAM-FL01-01 หรือ กล้องโถงลิฟต์ 1"
                 value={form.cameraId || ''}
                 onChange={(e) => setForm({ ...form, cameraId: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono font-bold"
@@ -769,10 +1069,11 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                ตำแหน่งติดตั้ง <span className="text-red-500">*</span>
+                จุดติดตั้ง <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
+                list="cctv-eq-locations"
                 required
                 placeholder="เช่น โถงลิฟต์ ชั้น 1"
                 value={form.location || ''}
@@ -782,35 +1083,162 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">ประเภทกล้อง</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-bold text-slate-700">ประเภทกล้อง</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowManageCameraTypes((prev) => !prev);
+                    setCameraTypeError('');
+                  }}
+                  className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                >
+                  {showManageCameraTypes ? 'ปิดการจัดการ' : 'เพิ่ม / ลบ'}
+                </button>
+              </div>
               <select
-                value={form.cameraType || 'Dome'}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    cameraType: e.target.value as CctvConfig['cameraType'],
-                  })
-                }
+                value={form.cameraType || cameraTypes[0] || ''}
+                onChange={(e) => setForm({ ...form, cameraType: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 cursor-pointer"
               >
-                <option value="Dome">Dome Camera</option>
-                <option value="Bullet">Bullet Camera</option>
-                <option value="PTZ">PTZ Speed Dome</option>
-                <option value="Turret">Turret Camera</option>
-                <option value="Fisheye">Fisheye 360°</option>
-                <option value="Thermal">Thermal Camera</option>
-                <option value="Other">ประเภทอื่น</option>
+                {form.cameraType && !cameraTypes.includes(form.cameraType) && (
+                  <option value={form.cameraType}>{form.cameraType}</option>
+                )}
+                {cameraTypes.map((typeName) => (
+                  <option key={typeName} value={typeName}>
+                    {typeName}
+                  </option>
+                ))}
               </select>
+            </div>
+          </div>
+
+          {showManageCameraTypes && (
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">
+                  จัดการรายการประเภทกล้อง ({cameraTypes.length} รายการ)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetCameraTypes}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                >
+                  คืนค่าเริ่มต้น
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="พิมพ์ชื่อประเภทกล้องใหม่ เช่น LPR, Box Camera, Panoramic..."
+                  value={newCameraTypeName}
+                  onChange={(e) => {
+                    setNewCameraTypeName(e.target.value);
+                    if (cameraTypeError) setCameraTypeError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCameraType();
+                    }
+                  }}
+                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCameraType}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>เพิ่ม</span>
+                </button>
+              </div>
+
+              {cameraTypeError && (
+                <p className="text-[11px] font-semibold text-red-600">{cameraTypeError}</p>
+              )}
+
+              <div className="flex flex-wrap gap-1.5">
+                {cameraTypes.map((typeName) => (
+                  <span
+                    key={typeName}
+                    className={`inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-lg border text-xs font-semibold ${
+                      form.cameraType === typeName
+                        ? 'bg-blue-50 border-blue-300 text-blue-800'
+                        : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, cameraType: typeName })}
+                      className="cursor-pointer hover:underline"
+                      title="คลิกเพื่อเลือกประเภทนี้"
+                    >
+                      {typeName}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCameraType(typeName)}
+                      disabled={cameraTypes.length <= 1}
+                      className="p-0.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                      title={`ลบประเภท ${typeName}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">ยี่ห้อกล้อง</label>
+              <input
+                type="text"
+                list="cctv-eq-brands"
+                placeholder="เช่น Hikvision, Dahua, Axis"
+                value={form.brand || ''}
+                onChange={(e) => setForm({ ...form, brand: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">รุ่นกล้อง</label>
+              <input
+                type="text"
+                list="cctv-eq-models"
+                placeholder="เช่น DS-2CD2186G2-IS"
+                value={form.model || ''}
+                onChange={(e) => setForm({ ...form, model: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                ซีเรียลนัมเบอร์ (S/N)
+              </label>
+              <input
+                type="text"
+                list="cctv-eq-serials"
+                placeholder="เช่น DS2186G2-2026-0001"
+                value={form.serialNumber || ''}
+                onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+              />
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              รายละเอียดกล้อง (ยี่ห้อ / รุ่น / เลนส์ / สเปก)
+              รายละเอียดกล้อง (เลนส์ / IR / สเปกเพิ่มเติม)
             </label>
             <input
               type="text"
-              placeholder="เช่น Hikvision DS-2CD2186G2-IS 8MP Dome เลนส์ 2.8mm IR 30m PoE"
+              placeholder="เช่น 8MP Dome เลนส์ 2.8mm IR 30m PoE"
               value={form.cameraDetails || ''}
               onChange={(e) => setForm({ ...form, cameraDetails: e.target.value })}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
@@ -1136,9 +1564,16 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                   <span>{viewingPhotoItem.cameraId} — {viewingPhotoItem.location}</span>
                 </h3>
                 <p className="text-[11px] text-slate-300 mt-0.5">
-                  {viewingPhotoItem.cameraDetails ? `${viewingPhotoItem.cameraDetails} · ` : ''}
-                  IP: {viewingPhotoItem.ipAddress}
-                  {viewingPhotoItem.macAddress ? ` · MAC: ${viewingPhotoItem.macAddress}` : ''}
+                  {[
+                    viewingPhotoItem.brand,
+                    viewingPhotoItem.model,
+                    viewingPhotoItem.serialNumber ? `S/N: ${viewingPhotoItem.serialNumber}` : '',
+                    viewingPhotoItem.cameraDetails,
+                    `IP: ${viewingPhotoItem.ipAddress}`,
+                    viewingPhotoItem.macAddress ? `MAC: ${viewingPhotoItem.macAddress}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
               </div>
               <button
@@ -1234,6 +1669,11 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                     </div>
                     <div className="text-[10px] text-slate-600 font-mono">
                       {[
+                        reportFields.brand && cam.brand ? cam.brand : '',
+                        reportFields.model && cam.model ? cam.model : '',
+                        reportFields.serialNumber && cam.serialNumber
+                          ? `S/N: ${cam.serialNumber}`
+                          : '',
                         reportFields.ipAddress ? `IP: ${cam.ipAddress}` : '',
                         reportFields.macAddress && cam.macAddress ? `MAC: ${cam.macAddress}` : '',
                         reportFields.firmware && cam.firmware ? `FW: ${cam.firmware}` : '',

@@ -919,6 +919,7 @@ export default function App() {
                   <CctvConfigTable
                     projectId={activeProjectId}
                     cctvList={cctvList}
+                    equipmentList={equipmentList}
                     onRefresh={loadAllData}
                   />
                 )}

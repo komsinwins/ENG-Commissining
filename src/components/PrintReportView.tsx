@@ -1240,7 +1240,16 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     <thead>
                       <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
                         {cctvReportFields.cameraId && (
-                          <th className="p-2 border-r border-slate-300">กล้อง</th>
+                          <th className="p-2 border-r border-slate-300">ชื่อกล้อง</th>
+                        )}
+                        {cctvReportFields.brand && (
+                          <th className="p-2 border-r border-slate-300">ยี่ห้อ</th>
+                        )}
+                        {cctvReportFields.model && (
+                          <th className="p-2 border-r border-slate-300">รุ่น</th>
+                        )}
+                        {cctvReportFields.serialNumber && (
+                          <th className="p-2 border-r border-slate-300">ซีเรียลนัมเบอร์</th>
                         )}
                         {cctvReportFields.cameraDetails && (
                           <th className="p-2 border-r border-slate-300">รายละเอียดกล้อง</th>
@@ -1289,6 +1298,19 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                           {cctvReportFields.cameraId && (
                             <td className="p-2 border-r border-slate-200 font-bold">
                               {c.cameraId} ({c.cameraType})
+                            </td>
+                          )}
+                          {cctvReportFields.brand && (
+                            <td className="p-2 border-r border-slate-200">{c.brand || '-'}</td>
+                          )}
+                          {cctvReportFields.model && (
+                            <td className="p-2 border-r border-slate-200 font-mono">
+                              {c.model || '-'}
+                            </td>
+                          )}
+                          {cctvReportFields.serialNumber && (
+                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                              {c.serialNumber || '-'}
                             </td>
                           )}
                           {cctvReportFields.cameraDetails && (
@@ -1383,6 +1405,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                           </div>
                           <div className="text-[10px] text-slate-600 font-mono">
                             {[
+                              cctvReportFields.brand && cam.brand ? cam.brand : '',
+                              cctvReportFields.model && cam.model ? cam.model : '',
+                              cctvReportFields.serialNumber && cam.serialNumber
+                                ? `S/N: ${cam.serialNumber}`
+                                : '',
                               cctvReportFields.ipAddress ? `IP: ${cam.ipAddress}` : '',
                               cctvReportFields.macAddress && cam.macAddress
                                 ? `MAC: ${cam.macAddress}`
