@@ -29,6 +29,7 @@ interface TablePdfExportModalProps<T> {
     pending?: number;
     failed?: number;
   };
+  toolbarExtra?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -41,6 +42,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
   columns,
   data,
   summaryStats,
+  toolbarExtra,
   children,
 }: TablePdfExportModalProps<T>) {
   const [includeSignatures, setIncludeSignatures] = useState(true);
@@ -171,6 +173,13 @@ export function TablePdfExportModal<T extends { id?: string }>({
             variant="light"
           />
         </div>
+
+        {/* Optional Custom Field Selector Toolbar (Hidden on print) */}
+        {toolbarExtra && (
+          <div className="bg-blue-50/60 px-5 py-2.5 border-b border-blue-200/80 print:hidden shrink-0">
+            {toolbarExtra}
+          </div>
+        )}
 
         {/* Printable Paper Document Sheet Container */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200 print:p-0 print:bg-white print:overflow-visible print:m-0">

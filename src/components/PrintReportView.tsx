@@ -63,6 +63,15 @@ import {
   formatAudioLabel,
   calculateRecorderBandwidth,
 } from '../utils/recorderCamera';
+import {
+  CCTV_REPORT_FIELD_OPTIONS,
+  CctvReportFieldKey,
+  CctvReportFields,
+  ALL_CCTV_REPORT_FIELDS,
+  DEFAULT_CCTV_REPORT_FIELDS,
+  loadCctvReportFields,
+  saveCctvReportFields,
+} from '../utils/cctvReportFields';
 
 interface PrintReportViewProps {
   project: Project;
@@ -133,6 +142,16 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   const [selectedEquipmentLocation, setSelectedEquipmentLocation] = useState<string>('ALL');
   const [groupEquipmentByLoc, setGroupEquipmentByLoc] = useState<boolean>(false);
   const [showRecorderCameraPhotos, setShowRecorderCameraPhotos] = useState<boolean>(true);
+  const [cctvReportFields, setCctvReportFields] = useState<CctvReportFields>(loadCctvReportFields);
+
+  const updateCctvReportFields = (next: CctvReportFields) => {
+    setCctvReportFields(next);
+    saveCctvReportFields(next);
+  };
+
+  const toggleCctvReportField = (key: CctvReportFieldKey) => {
+    updateCctvReportFields({ ...cctvReportFields, [key]: !cctvReportFields[key] });
+  };
 
   const handlePrint = () => {
     window.print();
@@ -709,6 +728,56 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               )}
             </div>
 
+            {/* CCTV Report Field Selector */}
+            {selectedTables.cctv && (
+              <div className="mt-3 pt-3 border-t border-slate-800/80 space-y-2 text-xs text-slate-300">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-slate-200">
+                    <Camera className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span>เลือกข้อมูลกล้อง CCTV ที่ต้องการแสดงในรายงาน:</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => updateCctvReportFields({ ...ALL_CCTV_REPORT_FIELDS })}
+                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded text-[11px] font-semibold cursor-pointer"
+                    >
+                      เลือกทั้งหมด
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateCctvReportFields({ ...DEFAULT_CCTV_REPORT_FIELDS })}
+                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded text-[11px] font-semibold cursor-pointer"
+                    >
+                      ค่าเริ่มต้น
+                    </button>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CCTV_REPORT_FIELD_OPTIONS.map((opt) => (
+                    <label
+                      key={opt.key}
+                      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] cursor-pointer select-none transition-colors ${
+                        cctvReportFields[opt.key]
+                          ? opt.group === 'photo'
+                            ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200'
+                            : 'bg-cyan-950/60 border-cyan-500/50 text-cyan-200'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-500'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={cctvReportFields[opt.key]}
+                        onChange={() => toggleCctvReportField(opt.key)}
+                        className="rounded accent-cyan-500 cursor-pointer"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Equipment Installation Area Filter & Grouping Controls */}
             {equipmentLocationOptions.length > 0 && (
               <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-4 text-xs text-slate-300">
@@ -1144,41 +1213,251 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
         )}
 
         {/* Section 4: CCTV Cameras */}
-        {selectedTables.cctv && (
-          <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
-              {sectionCounter++}. ตารางตั้งค่ากล้อง CCTV ({cctvList.length} รายการ)
-            </h2>
-            <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
-              <thead>
-                <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
-                  <th className="p-2 border-r border-slate-300">กล้อง</th>
-                  <th className="p-2 border-r border-slate-300">IP Address</th>
-                  <th className="p-2 border-r border-slate-300">Subnet Mask</th>
-                  <th className="p-2 border-r border-slate-300">Gateway</th>
-                  <th className="p-2 border-r border-slate-300">Firmware</th>
-                  <th className="p-2 border-r border-slate-300">ความละเอียด</th>
-                  <th className="p-2 border-r border-slate-300">จุดติดตั้ง</th>
-                  <th className="p-2">ผลการทดสอบ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cctvList.map((c) => (
-                  <tr key={c.id} className="border-b border-slate-200">
-                    <td className="p-2 border-r border-slate-200 font-bold">{c.cameraId} ({c.cameraType})</td>
-                    <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-900">{c.ipAddress}</td>
-                    <td className="p-2 border-r border-slate-200 font-mono">{c.subnetMask || '-'}</td>
-                    <td className="p-2 border-r border-slate-200 font-mono">{c.gateway || '-'}</td>
-                    <td className="p-2 border-r border-slate-200 font-mono">{c.firmware || '-'}</td>
-                    <td className="p-2 border-r border-slate-200">{c.resolution}</td>
-                    <td className="p-2 border-r border-slate-200">{c.location}</td>
-                    <td className="p-2 font-bold">{c.commissionStatus}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {selectedTables.cctv && (() => {
+          const showCctvTable = CCTV_REPORT_FIELD_OPTIONS.some(
+            (opt) => opt.group === 'table' && cctvReportFields[opt.key]
+          );
+          const showInstallPhoto = cctvReportFields.installationImage;
+          const showViewPhoto = cctvReportFields.viewAngleImage;
+          const showAnyCctvPhoto = showInstallPhoto || showViewPhoto;
+          const cctvWithPhotos = showAnyCctvPhoto
+            ? cctvList.filter(
+                (c) =>
+                  (showInstallPhoto && c.installationImage) ||
+                  (showViewPhoto && c.viewAngleImage)
+              )
+            : [];
+
+          return (
+            <div className="mb-6">
+              <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+                {sectionCounter++}. ตารางตั้งค่ากล้อง CCTV ({cctvList.length} รายการ)
+              </h2>
+
+              {showCctvTable && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+                    <thead>
+                      <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                        {cctvReportFields.cameraId && (
+                          <th className="p-2 border-r border-slate-300">กล้อง</th>
+                        )}
+                        {cctvReportFields.cameraDetails && (
+                          <th className="p-2 border-r border-slate-300">รายละเอียดกล้อง</th>
+                        )}
+                        {cctvReportFields.location && (
+                          <th className="p-2 border-r border-slate-300">จุดติดตั้ง</th>
+                        )}
+                        {cctvReportFields.ipAddress && (
+                          <th className="p-2 border-r border-slate-300">IP Address</th>
+                        )}
+                        {cctvReportFields.subnetMask && (
+                          <th className="p-2 border-r border-slate-300">Subnet Mask</th>
+                        )}
+                        {cctvReportFields.gateway && (
+                          <th className="p-2 border-r border-slate-300">Gateway</th>
+                        )}
+                        {cctvReportFields.macAddress && (
+                          <th className="p-2 border-r border-slate-300">MAC Address</th>
+                        )}
+                        {cctvReportFields.firmware && (
+                          <th className="p-2 border-r border-slate-300">Firmware</th>
+                        )}
+                        {cctvReportFields.ports && (
+                          <th className="p-2 border-r border-slate-300">Port (HTTP/RTSP)</th>
+                        )}
+                        {cctvReportFields.resolution && (
+                          <th className="p-2 border-r border-slate-300">ความละเอียด</th>
+                        )}
+                        {cctvReportFields.nvr && (
+                          <th className="p-2 border-r border-slate-300">NVR / Channel</th>
+                        )}
+                        {cctvReportFields.credentials && (
+                          <th className="p-2 border-r border-slate-300">Username / Password</th>
+                        )}
+                        {cctvReportFields.status && (
+                          <th className="p-2 border-r border-slate-300">ผลการทดสอบ</th>
+                        )}
+                        {cctvReportFields.notes && (
+                          <th className="p-2">หมายเหตุ</th>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cctvList.map((c) => (
+                        <tr key={c.id} className="border-b border-slate-200">
+                          {cctvReportFields.cameraId && (
+                            <td className="p-2 border-r border-slate-200 font-bold">
+                              {c.cameraId} ({c.cameraType})
+                            </td>
+                          )}
+                          {cctvReportFields.cameraDetails && (
+                            <td className="p-2 border-r border-slate-200">
+                              {c.cameraDetails || '-'}
+                            </td>
+                          )}
+                          {cctvReportFields.location && (
+                            <td className="p-2 border-r border-slate-200">{c.location}</td>
+                          )}
+                          {cctvReportFields.ipAddress && (
+                            <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-900 whitespace-nowrap">
+                              {c.ipAddress}
+                            </td>
+                          )}
+                          {cctvReportFields.subnetMask && (
+                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                              {c.subnetMask || '-'}
+                            </td>
+                          )}
+                          {cctvReportFields.gateway && (
+                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                              {c.gateway || '-'}
+                            </td>
+                          )}
+                          {cctvReportFields.macAddress && (
+                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                              {c.macAddress || '-'}
+                            </td>
+                          )}
+                          {cctvReportFields.firmware && (
+                            <td className="p-2 border-r border-slate-200 font-mono">
+                              {c.firmware || '-'}
+                            </td>
+                          )}
+                          {cctvReportFields.ports && (
+                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                              {c.httpPort} / {c.rtspPort}
+                            </td>
+                          )}
+                          {cctvReportFields.resolution && (
+                            <td className="p-2 border-r border-slate-200">{c.resolution}</td>
+                          )}
+                          {cctvReportFields.nvr && (
+                            <td className="p-2 border-r border-slate-200 whitespace-nowrap">
+                              {c.nvrName} (CH{c.nvrChannel})
+                            </td>
+                          )}
+                          {cctvReportFields.credentials && (
+                            <td className="p-2 border-r border-slate-200 font-mono text-[10px]">
+                              {c.username} / {c.password}
+                            </td>
+                          )}
+                          {cctvReportFields.status && (
+                            <td className="p-2 border-r border-slate-200 font-bold">
+                              {c.commissionStatus}
+                            </td>
+                          )}
+                          {cctvReportFields.notes && (
+                            <td className="p-2">{c.notes || '-'}</td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {showAnyCctvPhoto && cctvWithPhotos.length > 0 && (
+                <div className="mt-4 space-y-3">
+                  <h3 className="text-xs font-bold text-slate-900 border-b border-slate-300 pb-1">
+                    ภาพประกอบกล้อง CCTV (
+                    {[
+                      showInstallPhoto ? 'ภาพจุดติดตั้ง' : '',
+                      showViewPhoto ? 'ภาพมุมภาพ' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' และ ')}
+                    ) — {cctvWithPhotos.length} กล้อง
+                  </h3>
+
+                  <div className="grid grid-cols-1 gap-3">
+                    {cctvWithPhotos.map((cam) => (
+                      <div
+                        key={cam.id}
+                        className="border border-slate-300 rounded-lg p-3 bg-slate-50/70 break-inside-avoid"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-1.5 border-b border-slate-200 text-[11px]">
+                          <div className="font-bold text-slate-900">
+                            <span className="font-mono text-blue-900">{cam.cameraId}</span>
+                            {cctvReportFields.location && cam.location ? ` — ${cam.location}` : ''}
+                          </div>
+                          <div className="text-[10px] text-slate-600 font-mono">
+                            {[
+                              cctvReportFields.ipAddress ? `IP: ${cam.ipAddress}` : '',
+                              cctvReportFields.macAddress && cam.macAddress
+                                ? `MAC: ${cam.macAddress}`
+                                : '',
+                              cctvReportFields.firmware && cam.firmware
+                                ? `FW: ${cam.firmware}`
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' | ')}
+                          </div>
+                        </div>
+                        {cctvReportFields.cameraDetails && cam.cameraDetails && (
+                          <div className="text-[10px] text-slate-600 mb-2">
+                            {cam.cameraDetails}
+                          </div>
+                        )}
+
+                        <div
+                          className={`grid gap-3 ${
+                            showInstallPhoto && showViewPhoto
+                              ? 'grid-cols-2'
+                              : 'grid-cols-1 max-w-md'
+                          }`}
+                        >
+                          {showInstallPhoto && (
+                            <div>
+                              <div className="text-[10px] font-bold text-blue-900 mb-1">
+                                ภาพจุดติดตั้งกล้อง
+                              </div>
+                              {cam.installationImage ? (
+                                <div className="aspect-video w-full rounded border border-slate-300 overflow-hidden bg-white rpt-img-box">
+                                  <img
+                                    src={cam.installationImage}
+                                    alt={`จุดติดตั้ง ${cam.cameraId}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="aspect-video w-full rounded border border-dashed border-slate-300 bg-white flex items-center justify-center text-[10px] text-slate-400">
+                                  ไม่มีภาพจุดติดตั้ง
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {showViewPhoto && (
+                            <div>
+                              <div className="text-[10px] font-bold text-emerald-900 mb-1">
+                                ภาพมุมภาพที่ได้
+                              </div>
+                              {cam.viewAngleImage ? (
+                                <div className="aspect-video w-full rounded border border-slate-300 overflow-hidden bg-white rpt-img-box">
+                                  <img
+                                    src={cam.viewAngleImage}
+                                    alt={`มุมภาพ ${cam.cameraId}`}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="aspect-video w-full rounded border border-dashed border-slate-300 bg-white flex items-center justify-center text-[10px] text-slate-400">
+                                  ไม่มีภาพมุมภาพ
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Section 5: Recorders & Camera Stream Settings */}
         {selectedTables.recorders && (

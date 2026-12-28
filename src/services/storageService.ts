@@ -1176,13 +1176,17 @@ export const StorageService = {
           cameraId: cam.cameraId,
           cameraName: `กล้อง ${cam.location}`,
           location: cam.location,
-          modelBrand: `${cam.cameraType} (${cam.resolution})`,
+          modelBrand: cam.cameraDetails || `${cam.cameraType} (${cam.resolution})`,
           ipAddress: cam.ipAddress,
+          installationImage: cam.installationImage || '',
+          viewAngleImage: cam.viewAngleImage || '',
           details: [
             `ดึงข้อมูลจากตารางกล้อง CCTV`,
+            cam.cameraDetails ? `รายละเอียด: ${cam.cameraDetails}` : '',
             `Resolution: ${cam.resolution}`,
             cam.subnetMask ? `Subnet: ${cam.subnetMask}` : '',
             cam.gateway ? `Gateway: ${cam.gateway}` : '',
+            cam.macAddress ? `MAC: ${cam.macAddress}` : '',
             cam.firmware ? `Firmware: ${cam.firmware}` : '',
           ]
             .filter(Boolean)

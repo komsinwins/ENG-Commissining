@@ -364,16 +364,22 @@ export const SAMPLE_IP_SETTINGS: IpSetting[] = [
   },
 ];
 
+const SAMPLE_169_INSTALL_IMG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="%230f172a"/><rect x="16" y="16" width="608" height="328" rx="12" fill="%231e293b" stroke="%233b82f6" stroke-width="2"/><text x="320" y="150" font-family="sans-serif" font-size="18" font-weight="bold" fill="%2360a5fa" text-anchor="middle">CAMERA INSTALLATION POINT (16:9)</text><text x="320" y="185" font-family="sans-serif" font-size="13" fill="%2394a3b8" text-anchor="middle">ภาพจุดติดตั้งกล้องจริง ระดับความสูง 2.8 เมตร เหนือประตูทางเข้า</text><rect x="260" y="220" width="120" height="36" rx="18" fill="%232563eb"/><text x="320" y="243" font-family="sans-serif" font-size="12" font-weight="bold" fill="%23ffffff" text-anchor="middle">INSTALLATION OK</text></svg>`;
+
+const SAMPLE_169_VIEW_IMG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="%23022c22"/><rect x="16" y="16" width="608" height="328" rx="12" fill="%23064e3b" stroke="%2310b981" stroke-width="2"/><text x="320" y="150" font-family="sans-serif" font-size="18" font-weight="bold" fill="%2334d399" text-anchor="middle">LIVE CAMERA VIEW ANGLE (16:9)</text><text x="320" y="185" font-family="sans-serif" font-size="13" fill="%23a7f3d0" text-anchor="middle">ภาพมุมภาพที่ได้ 4K Full HD คลุมโถงทางเดินและประตูลิฟต์</text><rect x="250" y="220" width="140" height="36" rx="18" fill="%23059669"/><text x="320" y="243" font-family="sans-serif" font-size="12" font-weight="bold" fill="%23ffffff" text-anchor="middle">LIVE VIEW PASSED</text></svg>`;
+
 export const SAMPLE_CCTV_CONFIGS: CctvConfig[] = [
   {
     id: 'cctv-301',
     projectId: 'proj-001',
     cameraId: 'CAM-FL01-01',
+    cameraDetails: 'Hikvision DS-2CD2186G2-IS 8MP Dome เลนส์ 2.8mm IR 30m PoE',
     location: 'โถงลิฟต์ ชั้น 1 (Lobby)',
     cameraType: 'Dome',
     ipAddress: '192.168.20.101',
     subnetMask: '255.255.255.0',
     gateway: '192.168.20.1',
+    macAddress: 'B4:A3:82:11:20:01',
     firmware: 'V5.7.15 build 240618',
     httpPort: 80,
     rtspPort: 554,
@@ -383,6 +389,8 @@ export const SAMPLE_CCTV_CONFIGS: CctvConfig[] = [
     streamUrl: 'rtsp://admin:P@ssw0rd2026@192.168.20.101:554/h264/ch1/main/av_stream',
     username: 'admin',
     password: 'P@ssw0rd2026!',
+    installationImage: SAMPLE_169_INSTALL_IMG,
+    viewAngleImage: SAMPLE_169_VIEW_IMG,
     commissionStatus: 'Passed',
     notes: 'มุมมองครอบคลุมประตูลิฟต์ทั้งหมด ปรับ Wide Dynamic Range (WDR) แล้ว',
   },
@@ -390,11 +398,13 @@ export const SAMPLE_CCTV_CONFIGS: CctvConfig[] = [
     id: 'cctv-302',
     projectId: 'proj-001',
     cameraId: 'CAM-FL01-02',
+    cameraDetails: 'Hikvision DS-2CD2087G2-LU 8MP ColorVu Bullet เลนส์ 4mm IP67',
     location: 'ประตูทางเข้าหลักด้านหน้าอาคาร',
     cameraType: 'Bullet',
     ipAddress: '192.168.20.102',
     subnetMask: '255.255.255.0',
     gateway: '192.168.20.1',
+    macAddress: 'B4:A3:82:11:20:02',
     firmware: 'V5.7.15 build 240618',
     httpPort: 80,
     rtspPort: 554,
@@ -404,6 +414,8 @@ export const SAMPLE_CCTV_CONFIGS: CctvConfig[] = [
     streamUrl: 'rtsp://admin:P@ssw0rd2026@192.168.20.102:554/LiveMedia/ch1/Media1',
     username: 'admin',
     password: 'P@ssw0rd2026!',
+    installationImage: SAMPLE_169_INSTALL_IMG,
+    viewAngleImage: SAMPLE_169_VIEW_IMG,
     commissionStatus: 'Passed',
     notes: 'ตั้งค่า AI Intrusion Line Crossing และตรวจจับป้ายทะเบียนรถยนต์สำเร็จ',
   },
@@ -411,11 +423,13 @@ export const SAMPLE_CCTV_CONFIGS: CctvConfig[] = [
     id: 'cctv-303',
     projectId: 'proj-001',
     cameraId: 'CAM-FL02-01',
+    cameraDetails: 'Dahua IPC-HDW3541TM-AS 5MP Turret เลนส์ 2.8mm Built-in Mic',
     location: 'โถงทางเดินหลัก ชั้น 2',
     cameraType: 'Turret',
     ipAddress: '192.168.20.103',
     subnetMask: '255.255.255.0',
     gateway: '192.168.20.1',
+    macAddress: '3C:EF:8C:45:20:03',
     firmware: 'V5.7.13 build 240412',
     httpPort: 80,
     rtspPort: 554,
@@ -432,11 +446,13 @@ export const SAMPLE_CCTV_CONFIGS: CctvConfig[] = [
     id: 'cctv-304',
     projectId: 'proj-001',
     cameraId: 'CAM-OUTDOOR-PTZ-01',
+    cameraDetails: 'Hikvision DS-2DE5432IW-AE 32x Optical Zoom PTZ IR 150m',
     location: 'เสาไฟลานจอดรถด้านซ้าย',
     cameraType: 'PTZ',
     ipAddress: '192.168.20.104',
     subnetMask: '255.255.255.0',
     gateway: '192.168.20.1',
+    macAddress: 'B4:A3:82:11:20:04',
     firmware: 'V5.8.02 build 240805',
     httpPort: 80,
     rtspPort: 554,
@@ -450,10 +466,6 @@ export const SAMPLE_CCTV_CONFIGS: CctvConfig[] = [
     notes: 'สั่งการ Pan-Tilt-Zoom 32x Optical Zoom เรียบร้อย รอการเซ็ต Tour Preset',
   },
 ];
-
-const SAMPLE_169_INSTALL_IMG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="%230f172a"/><rect x="16" y="16" width="608" height="328" rx="12" fill="%231e293b" stroke="%233b82f6" stroke-width="2"/><text x="320" y="150" font-family="sans-serif" font-size="18" font-weight="bold" fill="%2360a5fa" text-anchor="middle">CAMERA INSTALLATION POINT (16:9)</text><text x="320" y="185" font-family="sans-serif" font-size="13" fill="%2394a3b8" text-anchor="middle">ภาพจุดติดตั้งกล้องจริง ระดับความสูง 2.8 เมตร เหนือประตูทางเข้า</text><rect x="260" y="220" width="120" height="36" rx="18" fill="%232563eb"/><text x="320" y="243" font-family="sans-serif" font-size="12" font-weight="bold" fill="%23ffffff" text-anchor="middle">INSTALLATION OK</text></svg>`;
-
-const SAMPLE_169_VIEW_IMG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="%23022c22"/><rect x="16" y="16" width="608" height="328" rx="12" fill="%23064e3b" stroke="%2310b981" stroke-width="2"/><text x="320" y="150" font-family="sans-serif" font-size="18" font-weight="bold" fill="%2334d399" text-anchor="middle">LIVE CAMERA VIEW ANGLE (16:9)</text><text x="320" y="185" font-family="sans-serif" font-size="13" fill="%23a7f3d0" text-anchor="middle">ภาพมุมภาพที่ได้ 4K Full HD คลุมโถงทางเดินและประตูลิฟต์</text><rect x="250" y="220" width="140" height="36" rx="18" fill="%23059669"/><text x="320" y="243" font-family="sans-serif" font-size="12" font-weight="bold" fill="%23ffffff" text-anchor="middle">LIVE VIEW PASSED</text></svg>`;
 
 export const SAMPLE_CCTV_HANDOVER: CctvHandoverItem[] = [
   {

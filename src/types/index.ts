@@ -173,11 +173,13 @@ export interface CctvConfig {
   id: string;
   projectId: string;
   cameraId: string;          // รหัสกล้อง (e.g. CAM-01)
+  cameraDetails?: string;    // รายละเอียดกล้อง (ยี่ห้อ/รุ่น/เลนส์/IR/สเปก)
   location: string;          // ตำแหน่งติดตั้ง
   cameraType: 'Dome' | 'Bullet' | 'PTZ' | 'Turret' | 'Fisheye' | 'Thermal' | 'Speed Dome' | 'Other';
   ipAddress: string;         // IP Address
   subnetMask?: string;       // Subnet Mask
   gateway?: string;          // Gateway
+  macAddress?: string;       // MAC Address
   firmware?: string;         // Firmware Version
   httpPort: number;          // HTTP Port (80)
   rtspPort: number;          // RTSP Port (554)
@@ -192,6 +194,8 @@ export interface CctvConfig {
   streamUrl?: string;        // RTSP Stream URL
   username: string;          // Username
   password: string;          // Password
+  installationImage?: string; // ภาพจุดติดตั้งกล้อง
+  viewAngleImage?: string;    // ภาพมุมภาพที่ได้จากกล้อง
   commissionStatus: CommissionStatus;
   notes?: string;
 }
