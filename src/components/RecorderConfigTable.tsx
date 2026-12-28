@@ -69,11 +69,14 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
     brand: 'Hikvision',
     model: '',
     ipAddress: '',
+    subnetMask: '255.255.255.0',
+    gateway: '192.168.20.1',
     webPort: 80,
     rtspPort: 554,
     totalChannels: 32,
     usedChannels: 16,
     hddInfo: '4 x 8TB Surveillance HDD',
+    totalHddCapacity: '32 TB',
     raidType: 'RAID 5',
     retentionDaysGoal: 30,
     firmwareVersion: 'V4.61.025',
@@ -110,7 +113,10 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
       item.brand.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.model.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.ipAddress.toLowerCase().includes(searchTerm.toLowerCase())
+      item.ipAddress.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (item.subnetMask || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (item.gateway || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (item.totalHddCapacity || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   const handleOpenAdd = () => {
@@ -121,11 +127,14 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
       brand: 'Hikvision',
       model: 'DS-9664NI-I8',
       ipAddress: `192.168.20.${10 + recorderList.length}`,
+      subnetMask: '255.255.255.0',
+      gateway: '192.168.20.1',
       webPort: 80,
       rtspPort: 554,
       totalChannels: 32,
       usedChannels: 16,
       hddInfo: '4 x 8TB Surveillance HDD',
+      totalHddCapacity: '32 TB',
       raidType: 'RAID 5',
       retentionDaysGoal: 30,
       firmwareVersion: 'V4.61.025',
@@ -142,9 +151,25 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
 
   const handleOpenEdit = (item: RecorderConfig) => {
     setEditingItem(item);
-    setForm(item);
+    setForm({
+      ...item,
+      subnetMask: item.subnetMask || '',
+      gateway: item.gateway || '',
+      totalHddCapacity: item.totalHddCapacity || '',
+    });
     setIsModalOpen(true);
   };
+
+  const suggestedTotalHdd = (() => {
+    const match = (form.hddInfo || '').match(/(\d+)\s*[xX×]\s*(\d+(?:\.\d+)?)\s*(TB|GB)/i);
+    if (!match) return '';
+    const count = Number(match[1]);
+    const size = Number(match[2]);
+    const unit = match[3].toUpperCase();
+    if (!count || !size) return '';
+    const total = count * size;
+    return `${Number.isInteger(total) ? total : total.toFixed(1)} ${unit}`;
+  })();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,11 +183,14 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
       brand: form.brand || '',
       model: form.model || '',
       ipAddress: form.ipAddress || '',
+      subnetMask: (form.subnetMask || '').trim(),
+      gateway: (form.gateway || '').trim(),
       webPort: Number(form.webPort) || 80,
       rtspPort: Number(form.rtspPort) || 554,
       totalChannels: Number(form.totalChannels) || 32,
       usedChannels: Number(form.usedChannels) || 0,
       hddInfo: form.hddInfo || '',
+      totalHddCapacity: (form.totalHddCapacity || '').trim(),
       raidType: form.raidType || 'N/A',
       retentionDaysGoal: Number(form.retentionDaysGoal) || 30,
       firmwareVersion: form.firmwareVersion || '',
@@ -201,11 +229,14 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
       'ยี่ห้อ (Brand)',
       'รุ่น (Model)',
       'IP Address',
+      'Subnet Mask',
+      'Gateway',
       'Web Port',
       'RTSP Port',
       'จำนวนช่องทั้งหมด (Total Ch.)',
       'ช่องที่ใช้ (Used Ch.)',
       'รายละเอียด HDD',
+      'ความจุ HDD รวม',
       'รูปแบบ RAID',
       'เป้าหมายการเก็บบันทึก (วัน)',
       'Firmware Version',
@@ -222,11 +253,14 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
       item.brand,
       item.model,
       item.ipAddress,
+      item.subnetMask || '',
+      item.gateway || '',
       item.webPort,
       item.rtspPort,
       item.totalChannels,
       item.usedChannels,
       item.hddInfo,
+      item.totalHddCapacity || '',
       item.raidType,
       item.retentionDaysGoal,
       item.firmwareVersion,
@@ -325,11 +359,11 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                 <th className="py-3 px-4">ชื่อเครื่องบันทึก NVR/DVR</th>
                 <th className="py-3 px-4">ยี่ห้อ / รุ่น</th>
                 <th className="py-3 px-4">ตำแหน่งตู้/ห้อง</th>
-                <th className="py-3 px-4">IP Address (Port)</th>
-                <th className="py-3 px-4">ความจุช่องสัญญาณ</th>
-                <th className="py-3 px-4 text-center">รูปถ่ายจุดติดตั้ง/ตำแหน่ง</th>
-                <th className="py-3 px-4">การติดตั้ง HDD & RAID</th>
-                <th className="py-3 px-4">เป้าหมายเก็บบันทึก</th>
+                <th className="py-3 px-4 whitespace-nowrap">IP Address / Network</th>
+                <th className="py-3 px-4 whitespace-nowrap">ความจุช่องสัญญาณ</th>
+                <th className="py-3 px-4 text-center whitespace-nowrap">รูปถ่ายจุดติดตั้ง/ตำแหน่ง</th>
+                <th className="py-3 px-4 whitespace-nowrap">การติดตั้ง HDD / ความจุรวม / RAID</th>
+                <th className="py-3 px-4 whitespace-nowrap">เป้าหมายเก็บบันทึก</th>
                 <th className="py-3 px-4">Backup Config</th>
                 <th className="py-3 px-4">สถานะ</th>
                 <th className="py-3 px-4 text-center">จัดการ</th>
@@ -357,9 +391,15 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                       <div className="text-[10px] font-mono text-slate-500">{item.model}</div>
                     </td>
                     <td className="py-3 px-4 text-slate-800">{item.location}</td>
-                    <td className="py-3 px-4 font-mono font-bold text-slate-900">
-                      <span className="text-blue-700">{item.ipAddress}</span>
-                      <div className="text-[10px] text-slate-400">
+                    <td className="py-3 px-4 font-mono text-slate-900 whitespace-nowrap">
+                      <span className="font-bold text-blue-700">{item.ipAddress}</span>
+                      {(item.subnetMask || item.gateway) && (
+                        <div className="text-[10px] text-slate-600 mt-0.5 leading-tight">
+                          {item.subnetMask && <div>SM: {item.subnetMask}</div>}
+                          {item.gateway && <div>GW: {item.gateway}</div>}
+                        </div>
+                      )}
+                      <div className="text-[10px] text-slate-400 mt-0.5">
                         Web:{item.webPort} | RTSP:{item.rtspPort}
                       </div>
                     </td>
@@ -440,9 +480,16 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-slate-800">{item.hddInfo}</div>
-                      <span className="inline-block mt-0.5 px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xs text-[10px] font-bold">
-                        {item.raidType}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        {item.totalHddCapacity && (
+                          <span className="inline-block px-1.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xs text-[10px] font-mono font-bold">
+                            รวม {item.totalHddCapacity}
+                          </span>
+                        )}
+                        <span className="inline-block px-1.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xs text-[10px] font-bold">
+                          {item.raidType}
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3 px-4 font-bold text-emerald-700 font-mono tabular-nums">
                       {item.retentionDaysGoal} วัน
@@ -641,6 +688,30 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Subnet Mask</label>
+              <input
+                type="text"
+                placeholder="เช่น 255.255.255.0"
+                value={form.subnetMask || ''}
+                onChange={(e) => setForm({ ...form, subnetMask: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Gateway</label>
+              <input
+                type="text"
+                placeholder="เช่น 192.168.20.1"
+                value={form.gateway || ''}
+                onChange={(e) => setForm({ ...form, gateway: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -687,7 +758,7 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 รายละเอียด HDD ที่ติดตั้ง
@@ -698,6 +769,31 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                 value={form.hddInfo}
                 onChange={(e) => setForm({ ...form, hddInfo: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <label className="block text-xs font-bold text-slate-700">
+                  ความจุ HDD รวม
+                </label>
+                {suggestedTotalHdd && form.totalHddCapacity !== suggestedTotalHdd && (
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, totalHddCapacity: suggestedTotalHdd })}
+                    className="text-[10.5px] font-semibold text-emerald-700 hover:underline cursor-pointer"
+                    title="เติมค่าคำนวณอัตโนมัติจากรายละเอียด HDD"
+                  >
+                    คำนวณ: {suggestedTotalHdd}
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                placeholder="เช่น 80 TB หรือ 63.5 TB (Usable)"
+                value={form.totalHddCapacity || ''}
+                onChange={(e) => setForm({ ...form, totalHddCapacity: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono font-bold text-emerald-800"
               />
             </div>
 
@@ -1030,9 +1126,22 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
           { header: 'เครื่องบันทึก NVR/DVR', accessor: (item) => item.recorderName, className: 'font-bold' },
           { header: 'ยี่ห้อ / รุ่น', accessor: (item) => `${item.brand} ${item.model}` },
           { header: 'ตำแหน่งตู้/ห้อง', accessor: (item) => item.location },
-          { header: 'IP Address', accessor: (item) => `${item.ipAddress}:${item.webPort}`, className: 'font-mono font-bold text-blue-900' },
+          { header: 'IP Address / Network', accessor: (item) => (
+            <div className="font-mono text-[10px]">
+              <div className="font-bold text-blue-900">{item.ipAddress}:{item.webPort}</div>
+              {item.subnetMask && <div className="text-slate-600">SM: {item.subnetMask}</div>}
+              {item.gateway && <div className="text-slate-600">GW: {item.gateway}</div>}
+            </div>
+          ) },
           { header: 'ช่องสัญญาณ (Used/Total)', accessor: (item) => `${item.usedChannels} / ${item.totalChannels} Ch`, className: 'font-mono' },
-          { header: 'HDD & RAID', accessor: (item) => `${item.hddInfo} (${item.raidType})` },
+          { header: 'HDD / ความจุรวม / RAID', accessor: (item) => (
+            <div className="text-[10px]">
+              <div>{item.hddInfo}</div>
+              <div className="font-bold text-slate-900">
+                {item.totalHddCapacity ? `รวม ${item.totalHddCapacity} · ` : ''}{item.raidType}
+              </div>
+            </div>
+          ) },
           { header: 'เป้าหมายบันทึก', accessor: (item) => `${item.retentionDaysGoal} วัน`, className: 'font-mono font-bold' },
           { header: 'สถานะ', accessor: (item) => item.commissionStatus, className: 'font-bold' },
         ]}

@@ -233,6 +233,17 @@ export interface RecorderChannelDetail {
   notes?: string;             // หมายเหตุ
 }
 
+export interface RecorderCameraTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  protocol?: string;
+  signalPort?: string;
+  recordingMode?: string;
+  mainStream: RecorderStreamConfig;
+  subStream: RecorderStreamConfig;
+}
+
 export interface RecorderConfig {
   id: string;
   projectId: string;
@@ -241,11 +252,14 @@ export interface RecorderConfig {
   brand: string;             // ยี่ห้อ
   model: string;             // รุ่น
   ipAddress: string;         // IP Address
+  subnetMask?: string;       // Subnet Mask
+  gateway?: string;          // Gateway
   webPort: number;           // Web Port
   rtspPort: number;          // RTSP/Server Port
   totalChannels: number;     // จำนวนช่องทั้งหมด
   usedChannels: number;      // จำนวนช่องที่ใช้งาน
   hddInfo: string;           // รายละเอียด HDD (e.g. 4 x 8TB)
+  totalHddCapacity?: string; // ความจุ HDD รวม (e.g. 32 TB)
   raidType: 'RAID 0' | 'RAID 1' | 'RAID 5' | 'RAID 6' | 'RAID 10' | 'Single / JBOD' | 'N/A';
   retentionDaysGoal: number; // เป้าหมายระยะเวลาเก็บบันทึก (วัน)
   firmwareVersion: string;   // เวอร์ชันเฟิร์มแวร์

@@ -73,6 +73,17 @@ import {
   loadCctvReportFields,
   saveCctvReportFields,
 } from '../utils/cctvReportFields';
+import {
+  RECORDER_CAMERA_REPORT_FIELD_OPTIONS,
+  RecorderCameraReportFieldKey,
+  RecorderCameraReportFields,
+  ALL_RECORDER_CAMERA_REPORT_FIELDS,
+  DEFAULT_RECORDER_CAMERA_REPORT_FIELDS,
+  MAIN_ONLY_RECORDER_CAMERA_REPORT_FIELDS,
+  loadRecorderCameraReportFields,
+  saveRecorderCameraReportFields,
+  countSelectedRecorderCameraReportFields,
+} from '../utils/recorderCameraReportFields';
 
 interface PrintReportViewProps {
   project: Project;
@@ -144,6 +155,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   const [groupEquipmentByLoc, setGroupEquipmentByLoc] = useState<boolean>(false);
   const [showRecorderCameraPhotos, setShowRecorderCameraPhotos] = useState<boolean>(true);
   const [cctvReportFields, setCctvReportFields] = useState<CctvReportFields>(loadCctvReportFields);
+  const [recorderCameraReportFields, setRecorderCameraReportFields] =
+    useState<RecorderCameraReportFields>(loadRecorderCameraReportFields);
 
   const updateCctvReportFields = (next: CctvReportFields) => {
     setCctvReportFields(next);
@@ -152,6 +165,18 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
   const toggleCctvReportField = (key: CctvReportFieldKey) => {
     updateCctvReportFields({ ...cctvReportFields, [key]: !cctvReportFields[key] });
+  };
+
+  const updateRecorderCameraReportFields = (next: RecorderCameraReportFields) => {
+    setRecorderCameraReportFields(next);
+    saveRecorderCameraReportFields(next);
+  };
+
+  const toggleRecorderCameraReportField = (key: RecorderCameraReportFieldKey) => {
+    updateRecorderCameraReportFields({
+      ...recorderCameraReportFields,
+      [key]: !recorderCameraReportFields[key],
+    });
   };
 
   const handlePrint = () => {
@@ -778,6 +803,115 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Recorder Camera Settings Report Field Selector */}
+            {selectedTables.recorders &&
+              recorderList.some((r) => r.channelDetails && r.channelDetails.length > 0) && (
+                <div className="mt-3 pt-3 border-t border-slate-800/80 space-y-2 text-xs text-slate-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-slate-200">
+                      <Server className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                      <span>
+                        เลือกข้อมูลตารางตั้งค่ากล้อง (ในเครื่องบันทึก NVR/DVR) ที่ต้องการแสดงในรายงาน (
+                        {countSelectedRecorderCameraReportFields(recorderCameraReportFields)}/
+                        {RECORDER_CAMERA_REPORT_FIELD_OPTIONS.length}):
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRecorderCameraReportFields({ ...ALL_RECORDER_CAMERA_REPORT_FIELDS })
+                        }
+                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-purple-300 border border-slate-700 rounded text-[11px] font-semibold cursor-pointer"
+                      >
+                        เลือกทั้งหมด
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRecorderCameraReportFields({
+                            ...MAIN_ONLY_RECORDER_CAMERA_REPORT_FIELDS,
+                          })
+                        }
+                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-blue-300 border border-slate-700 rounded text-[11px] font-semibold cursor-pointer"
+                      >
+                        เฉพาะ Main Stream
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateRecorderCameraReportFields({
+                            ...DEFAULT_RECORDER_CAMERA_REPORT_FIELDS,
+                          })
+                        }
+                        className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded text-[11px] font-semibold cursor-pointer"
+                      >
+                        ค่าเริ่มต้น
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                    {(
+                      [
+                        {
+                          group: 'basic',
+                          label: 'ข้อมูลพื้นฐาน',
+                          activeClass: 'bg-purple-950/60 border-purple-500/50 text-purple-200',
+                          accent: 'accent-purple-500',
+                        },
+                        {
+                          group: 'main',
+                          label: 'Main Stream',
+                          activeClass: 'bg-blue-950/60 border-blue-500/50 text-blue-200',
+                          accent: 'accent-blue-500',
+                        },
+                        {
+                          group: 'sub',
+                          label: 'Sub Stream',
+                          activeClass: 'bg-indigo-950/60 border-indigo-500/50 text-indigo-200',
+                          accent: 'accent-indigo-500',
+                        },
+                        {
+                          group: 'other',
+                          label: 'สถานะ & หมายเหตุ',
+                          activeClass: 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200',
+                          accent: 'accent-emerald-500',
+                        },
+                      ] as const
+                    ).map((grp) => (
+                      <div
+                        key={grp.group}
+                        className="flex flex-wrap items-center gap-1.5 bg-slate-950/40 border border-slate-800/80 rounded-lg px-2.5 py-1.5"
+                      >
+                        <span className="text-[10.5px] font-bold text-slate-400 mr-1 whitespace-nowrap">
+                          {grp.label}:
+                        </span>
+                        {RECORDER_CAMERA_REPORT_FIELD_OPTIONS.filter(
+                          (o) => o.group === grp.group
+                        ).map((opt) => (
+                          <label
+                            key={opt.key}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] cursor-pointer select-none transition-colors ${
+                              recorderCameraReportFields[opt.key]
+                                ? grp.activeClass
+                                : 'bg-slate-950/60 border-slate-800 text-slate-500'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={recorderCameraReportFields[opt.key]}
+                              onChange={() => toggleRecorderCameraReportField(opt.key)}
+                              className={`rounded ${grp.accent} cursor-pointer`}
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
             {/* Equipment Installation Area Filter & Grouping Controls */}
             {equipmentLocationOptions.length > 0 && (
@@ -1625,8 +1759,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     <th className="p-2 border-r border-slate-300">ยี่ห้อ / รุ่น</th>
                     <th className="p-2 border-r border-slate-300">ตำแหน่งติดตั้ง</th>
                     <th className="p-2 border-r border-slate-300">IP Address</th>
+                    <th className="p-2 border-r border-slate-300">Subnet Mask</th>
+                    <th className="p-2 border-r border-slate-300">Gateway</th>
                     <th className="p-2 border-r border-slate-300">ความจุช่อง (Used/Total)</th>
                     <th className="p-2 border-r border-slate-300">HDD / RAID</th>
+                    <th className="p-2 border-r border-slate-300">ความจุ HDD รวม</th>
                     <th className="p-2 border-r border-slate-300">เป้าหมายเก็บ</th>
                     <th className="p-2">สถานะ</th>
                   </tr>
@@ -1637,10 +1774,13 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                       <td className="p-2 border-r border-slate-200 font-bold">{rec.recorderName}</td>
                       <td className="p-2 border-r border-slate-200">{rec.brand} {rec.model}</td>
                       <td className="p-2 border-r border-slate-200">{rec.location || '-'}</td>
-                      <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-800">{rec.ipAddress}</td>
-                      <td className="p-2 border-r border-slate-200 font-mono font-bold tabular-nums">{rec.usedChannels} / {rec.totalChannels} Ch</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-800 whitespace-nowrap">{rec.ipAddress}</td>
+                      <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">{rec.subnetMask || '-'}</td>
+                      <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">{rec.gateway || '-'}</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold tabular-nums whitespace-nowrap">{rec.usedChannels} / {rec.totalChannels} Ch</td>
                       <td className="p-2 border-r border-slate-200">{rec.hddInfo} ({rec.raidType})</td>
-                      <td className="p-2 border-r border-slate-200 font-mono font-bold tabular-nums">{rec.retentionDaysGoal} วัน</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold text-emerald-800 whitespace-nowrap">{rec.totalHddCapacity || '-'}</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold tabular-nums whitespace-nowrap">{rec.retentionDaysGoal} วัน</td>
                       <td className="p-2 font-bold">{rec.commissionStatus}</td>
                     </tr>
                   ))}
@@ -1708,120 +1848,223 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               )}
 
             {/* Detailed Camera Stream Settings & Photos per Recorder */}
-            {recorderList.some((r) => r.channelDetails && r.channelDetails.length > 0) && (
-              <div className="space-y-4">
-                {recorderList
-                  .filter((r) => r.channelDetails && r.channelDetails.length > 0)
-                  .map((rec) => {
-                    const chList = rec.channelDetails || [];
-                    const bw = calculateRecorderBandwidth(chList);
-                    return (
-                      <div
-                        key={'ch-map-' + rec.id}
-                        className="bg-slate-50/70 p-2.5 border border-slate-300 rounded-md space-y-3"
-                      >
-                        <div className="text-[10.5px] font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2">
-                          <span>
-                            ตารางการตั้งค่ากล้อง: {rec.recorderName} ({chList.length} กล้อง)
-                          </span>
-                          <span className="font-mono text-[10px] font-normal text-slate-600 tabular-nums">
-                            IP: {rec.ipAddress} · แบนด์วิดท์รวม: {bw.totalMbps} Mbps · บันทึกเสียง: {bw.audioCount} ช่อง
-                          </span>
-                        </div>
+            {recorderList.some((r) => r.channelDetails && r.channelDetails.length > 0) && (() => {
+              const rf = recorderCameraReportFields;
+              const showIpCol = rf.cameraIp || rf.recordingMode;
+              const showProtoCol = rf.protocol || rf.signalPort;
+              const mainColCount =
+                (rf.mainResolution ? 1 : 0) +
+                (rf.mainFps ? 1 : 0) +
+                (rf.mainBandwidth ? 1 : 0) +
+                (rf.mainCompression ? 1 : 0) +
+                (rf.mainAudio ? 1 : 0);
+              const subColCount =
+                (rf.subResolution ? 1 : 0) +
+                (rf.subFps ? 1 : 0) +
+                (rf.subBandwidth ? 1 : 0) +
+                (rf.subCompression ? 1 : 0) +
+                (rf.subAudio ? 1 : 0);
+              const hasStreamGroups = mainColCount > 0 || subColCount > 0;
+              const hRowSpan = hasStreamGroups ? 2 : 1;
+              const totalCols =
+                (rf.channelNo ? 1 : 0) +
+                (rf.channelName ? 1 : 0) +
+                (showIpCol ? 1 : 0) +
+                (showProtoCol ? 1 : 0) +
+                mainColCount +
+                subColCount +
+                (rf.status ? 1 : 0) +
+                (rf.notes ? 1 : 0);
 
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-[8.5px] border-collapse border border-slate-300 bg-white">
-                            <thead>
-                              <tr className="bg-slate-200 font-bold text-slate-900">
-                                <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
-                                  CH
-                                </th>
-                                <th rowSpan={2} className="p-1 border border-slate-300 whitespace-nowrap">
-                                  ชื่อกล้อง
-                                </th>
-                                <th rowSpan={2} className="p-1 border border-slate-300 whitespace-nowrap">
-                                  IP Address
-                                </th>
-                                <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
-                                  Protocol / Port
-                                </th>
-                                <th colSpan={5} className="p-1 border border-slate-300 text-center bg-blue-100 print:bg-slate-100">
-                                  Main Stream (สตรีมหลัก)
-                                </th>
-                                <th colSpan={5} className="p-1 border border-slate-300 text-center bg-indigo-100 print:bg-slate-100">
-                                  Sub Stream (สตรีมรอง)
-                                </th>
-                                <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
-                                  สถานะ
-                                </th>
-                              </tr>
-                              <tr className="bg-slate-100 font-semibold text-slate-800">
-                                <th className="p-1 border border-slate-300">ขนาดภาพ</th>
-                                <th className="p-1 border border-slate-300 text-right">FPS</th>
-                                <th className="p-1 border border-slate-300 text-right">แบนด์วิดท์</th>
-                                <th className="p-1 border border-slate-300 text-center">บีบอัด</th>
-                                <th className="p-1 border border-slate-300 text-center">เสียง</th>
-                                <th className="p-1 border border-slate-300">ขนาดภาพ</th>
-                                <th className="p-1 border border-slate-300 text-right">FPS</th>
-                                <th className="p-1 border border-slate-300 text-right">แบนด์วิดท์</th>
-                                <th className="p-1 border border-slate-300 text-center">บีบอัด</th>
-                                <th className="p-1 border border-slate-300 text-center">เสียง</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {chList.map((ch) => {
-                                const main = getMainStream(ch);
-                                const sub = getSubStream(ch);
-                                return (
-                                  <tr key={'ch-' + (ch.id || ch.channelNo)} className="border-b border-slate-200 align-top">
-                                    <td className="p-1 border-r border-slate-200 font-mono font-bold text-blue-900 print:text-black text-center whitespace-nowrap tabular-nums">
-                                      {formatChannelCode(ch.channelNo)}
-                                    </td>
-                                    <td className="p-1 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap">
-                                      {getCameraOnlyName(ch.channelName)}
-                                    </td>
-                                    <td className="p-1 border-r border-slate-200 font-mono text-slate-700 whitespace-nowrap">
-                                      <div>{ch.cameraIp || '-'}</div>
-                                      {ch.recordingMode ? (
-                                        <div className="font-sans text-[7.5px] text-slate-500">
-                                          {ch.recordingMode}
-                                        </div>
-                                      ) : null}
-                                    </td>
-                                    <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">
-                                      <div className="font-semibold text-slate-900">
-                                        {ch.protocol || '-'}
-                                      </div>
-                                      <div className="text-slate-600">
-                                        {ch.signalPort ? `Port: ${ch.signalPort}` : '-'}
-                                      </div>
-                                    </td>
-                                    <td className="p-1 border-r border-slate-200 whitespace-nowrap tabular-nums">{main.resolution}</td>
-                                    <td className="p-1 border-r border-slate-200 text-right font-mono tabular-nums">{main.fps}</td>
-                                    <td className="p-1 border-r border-slate-200 text-right font-mono whitespace-nowrap tabular-nums">{formatBandwidthShort(main.bandwidthKbps)}</td>
-                                    <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">{main.compression}</td>
-                                    <td className="p-1 border-r border-slate-300 text-center font-semibold whitespace-nowrap">
-                                      {formatAudioLabel(main.audioRecording)}
-                                    </td>
-                                    <td className="p-1 border-r border-slate-200 whitespace-nowrap tabular-nums">{sub.resolution}</td>
-                                    <td className="p-1 border-r border-slate-200 text-right font-mono tabular-nums">{sub.fps}</td>
-                                    <td className="p-1 border-r border-slate-200 text-right font-mono whitespace-nowrap tabular-nums">{formatBandwidthShort(sub.bandwidthKbps)}</td>
-                                    <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">{sub.compression}</td>
-                                    <td className="p-1 border-r border-slate-300 text-center font-semibold whitespace-nowrap">
-                                      {formatAudioLabel(sub.audioRecording)}
-                                    </td>
-                                    <td className="p-1 text-center font-bold whitespace-nowrap">{ch.status || 'Connected'}</td>
+              return (
+                <div className="space-y-4">
+                  {recorderList
+                    .filter((r) => r.channelDetails && r.channelDetails.length > 0)
+                    .map((rec) => {
+                      const chList = rec.channelDetails || [];
+                      const bw = calculateRecorderBandwidth(chList);
+                      return (
+                        <div
+                          key={'ch-map-' + rec.id}
+                          className="bg-slate-50/70 p-2.5 border border-slate-300 rounded-md space-y-3"
+                        >
+                          <div className="text-[10.5px] font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2">
+                            <span>
+                              ตารางการตั้งค่ากล้อง: {rec.recorderName} ({chList.length} กล้อง)
+                            </span>
+                            <span className="font-mono text-[10px] font-normal text-slate-600 tabular-nums">
+                              IP: {rec.ipAddress} · แบนด์วิดท์รวม: {bw.totalMbps} Mbps · บันทึกเสียง: {bw.audioCount} ช่อง
+                            </span>
+                          </div>
+
+                          {totalCols === 0 ? (
+                            <div className="p-4 text-center text-[10px] text-slate-500 bg-white border border-dashed border-slate-300 rounded print:hidden">
+                              ยังไม่ได้เลือกข้อมูลตารางตั้งค่ากล้องที่จะแสดงในรายงาน — กรุณาเลือกอย่างน้อย 1 หัวข้อจากแผงตัวเลือกด้านบน
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left text-[8.5px] border-collapse border border-slate-300 bg-white">
+                                <thead>
+                                  <tr className="bg-slate-200 font-bold text-slate-900">
+                                    {rf.channelNo && (
+                                      <th rowSpan={hRowSpan} className="p-1 border border-slate-300 text-center whitespace-nowrap">
+                                        CH
+                                      </th>
+                                    )}
+                                    {rf.channelName && (
+                                      <th rowSpan={hRowSpan} className="p-1 border border-slate-300 whitespace-nowrap">
+                                        ชื่อกล้อง
+                                      </th>
+                                    )}
+                                    {showIpCol && (
+                                      <th rowSpan={hRowSpan} className="p-1 border border-slate-300 whitespace-nowrap">
+                                        {rf.cameraIp && rf.recordingMode
+                                          ? 'IP Address / บันทึก'
+                                          : rf.cameraIp
+                                          ? 'IP Address'
+                                          : 'รูปแบบการบันทึก'}
+                                      </th>
+                                    )}
+                                    {showProtoCol && (
+                                      <th rowSpan={hRowSpan} className="p-1 border border-slate-300 text-center whitespace-nowrap">
+                                        {rf.protocol && rf.signalPort
+                                          ? 'Protocol / Port'
+                                          : rf.protocol
+                                          ? 'Protocol'
+                                          : 'Port สัญญาณ'}
+                                      </th>
+                                    )}
+                                    {mainColCount > 0 && (
+                                      <th colSpan={mainColCount} className="p-1 border border-slate-300 text-center bg-blue-100 print:bg-slate-100">
+                                        Main Stream (สตรีมหลัก)
+                                      </th>
+                                    )}
+                                    {subColCount > 0 && (
+                                      <th colSpan={subColCount} className="p-1 border border-slate-300 text-center bg-indigo-100 print:bg-slate-100">
+                                        Sub Stream (สตรีมรอง)
+                                      </th>
+                                    )}
+                                    {rf.status && (
+                                      <th rowSpan={hRowSpan} className="p-1 border border-slate-300 text-center whitespace-nowrap">
+                                        สถานะ
+                                      </th>
+                                    )}
+                                    {rf.notes && (
+                                      <th rowSpan={hRowSpan} className="p-1 border border-slate-300 whitespace-nowrap">
+                                        หมายเหตุ
+                                      </th>
+                                    )}
                                   </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
+                                  {hasStreamGroups && (
+                                    <tr className="bg-slate-100 font-semibold text-slate-800">
+                                      {rf.mainResolution && <th className="p-1 border border-slate-300">ขนาดภาพ</th>}
+                                      {rf.mainFps && <th className="p-1 border border-slate-300 text-right">FPS</th>}
+                                      {rf.mainBandwidth && <th className="p-1 border border-slate-300 text-right">แบนด์วิดท์</th>}
+                                      {rf.mainCompression && <th className="p-1 border border-slate-300 text-center">บีบอัด</th>}
+                                      {rf.mainAudio && <th className="p-1 border border-slate-300 text-center">เสียง</th>}
+                                      {rf.subResolution && <th className="p-1 border border-slate-300">ขนาดภาพ</th>}
+                                      {rf.subFps && <th className="p-1 border border-slate-300 text-right">FPS</th>}
+                                      {rf.subBandwidth && <th className="p-1 border border-slate-300 text-right">แบนด์วิดท์</th>}
+                                      {rf.subCompression && <th className="p-1 border border-slate-300 text-center">บีบอัด</th>}
+                                      {rf.subAudio && <th className="p-1 border border-slate-300 text-center">เสียง</th>}
+                                    </tr>
+                                  )}
+                                </thead>
+                                <tbody>
+                                  {chList.map((ch) => {
+                                    const main = getMainStream(ch);
+                                    const sub = getSubStream(ch);
+                                    return (
+                                      <tr key={'ch-' + (ch.id || ch.channelNo)} className="border-b border-slate-200 align-top">
+                                        {rf.channelNo && (
+                                          <td className="p-1 border-r border-slate-200 font-mono font-bold text-blue-900 print:text-black text-center whitespace-nowrap tabular-nums">
+                                            {formatChannelCode(ch.channelNo)}
+                                          </td>
+                                        )}
+                                        {rf.channelName && (
+                                          <td className="p-1 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap">
+                                            {getCameraOnlyName(ch.channelName)}
+                                          </td>
+                                        )}
+                                        {showIpCol && (
+                                          <td className="p-1 border-r border-slate-200 font-mono text-slate-700 whitespace-nowrap">
+                                            {rf.cameraIp && <div>{ch.cameraIp || '-'}</div>}
+                                            {rf.recordingMode && ch.recordingMode ? (
+                                              <div className="font-sans text-[7.5px] text-slate-500">
+                                                {ch.recordingMode}
+                                              </div>
+                                            ) : rf.recordingMode && !rf.cameraIp ? (
+                                              <div className="font-sans text-[7.5px] text-slate-500">-</div>
+                                            ) : null}
+                                          </td>
+                                        )}
+                                        {showProtoCol && (
+                                          <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">
+                                            {rf.protocol && (
+                                              <div className="font-semibold text-slate-900">
+                                                {ch.protocol || '-'}
+                                              </div>
+                                            )}
+                                            {rf.signalPort && (
+                                              <div className="text-slate-600">
+                                                {ch.signalPort ? (rf.protocol ? `Port: ${ch.signalPort}` : ch.signalPort) : '-'}
+                                              </div>
+                                            )}
+                                          </td>
+                                        )}
+                                        {rf.mainResolution && (
+                                          <td className="p-1 border-r border-slate-200 whitespace-nowrap tabular-nums">{main.resolution}</td>
+                                        )}
+                                        {rf.mainFps && (
+                                          <td className="p-1 border-r border-slate-200 text-right font-mono tabular-nums">{main.fps}</td>
+                                        )}
+                                        {rf.mainBandwidth && (
+                                          <td className="p-1 border-r border-slate-200 text-right font-mono whitespace-nowrap tabular-nums">{formatBandwidthShort(main.bandwidthKbps)}</td>
+                                        )}
+                                        {rf.mainCompression && (
+                                          <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">{main.compression}</td>
+                                        )}
+                                        {rf.mainAudio && (
+                                          <td className="p-1 border-r border-slate-300 text-center font-semibold whitespace-nowrap">
+                                            {formatAudioLabel(main.audioRecording)}
+                                          </td>
+                                        )}
+                                        {rf.subResolution && (
+                                          <td className="p-1 border-r border-slate-200 whitespace-nowrap tabular-nums">{sub.resolution}</td>
+                                        )}
+                                        {rf.subFps && (
+                                          <td className="p-1 border-r border-slate-200 text-right font-mono tabular-nums">{sub.fps}</td>
+                                        )}
+                                        {rf.subBandwidth && (
+                                          <td className="p-1 border-r border-slate-200 text-right font-mono whitespace-nowrap tabular-nums">{formatBandwidthShort(sub.bandwidthKbps)}</td>
+                                        )}
+                                        {rf.subCompression && (
+                                          <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">{sub.compression}</td>
+                                        )}
+                                        {rf.subAudio && (
+                                          <td className="p-1 border-r border-slate-300 text-center font-semibold whitespace-nowrap">
+                                            {formatAudioLabel(sub.audioRecording)}
+                                          </td>
+                                        )}
+                                        {rf.status && (
+                                          <td className="p-1 border-r border-slate-200 text-center font-bold whitespace-nowrap">{ch.status || 'Connected'}</td>
+                                        )}
+                                        {rf.notes && (
+                                          <td className="p-1 text-slate-700">{ch.notes || '-'}</td>
+                                        )}
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
+                      );
+                    })}
+                </div>
+              );
+            })()}
           </div>
         )}
 
