@@ -67,9 +67,9 @@ export function TablePdfExportModal<T extends { id?: string }>({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto print:static print:block print:p-0 print:bg-white print:overflow-visible">
       {/* Modal Card */}
-      <div className="bg-slate-100 border border-slate-300 rounded-2xl shadow-2xl w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[92vh] text-slate-800">
+      <div className="bg-slate-100 border border-slate-300 rounded-2xl shadow-2xl w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[92vh] text-slate-800 print:max-w-none print:max-h-none print:overflow-visible print:border-none print:shadow-none print:rounded-none print:bg-white print:m-0">
         
         {/* Top Floating Control Bar (Hidden on print) */}
         <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between border-b border-slate-800 print:hidden shrink-0">
@@ -184,8 +184,8 @@ export function TablePdfExportModal<T extends { id?: string }>({
         {/* Printable Paper Document Sheet Container */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200 print:p-0 print:bg-white print:overflow-visible print:m-0">
           <div
-            className={`report-scalable mx-auto bg-white p-6 sm:p-10 shadow-lg border border-slate-300 rounded-xl print:shadow-none print:border-none print:p-0 print:rounded-none text-slate-900 font-sans ${
-              paperOrientation === 'landscape' ? 'max-w-6xl' : 'max-w-4xl'
+            className={`report-scalable print-doc-root mx-auto bg-white p-6 sm:p-10 shadow-lg border border-slate-300 rounded-xl print:shadow-none print:border-none print:p-0 print:rounded-none text-slate-900 font-sans ${
+              paperOrientation === 'landscape' ? 'max-w-6xl print-doc-landscape' : 'max-w-4xl'
             }`}
             data-font-scale={fontScale}
             data-img-scale={imageScale}
@@ -292,8 +292,16 @@ export function TablePdfExportModal<T extends { id?: string }>({
                   ? 'px-2 py-1.5'
                   : 'px-2.5 py-2';
                 return (
-                  <div className="overflow-x-auto mb-6">
-                    <table className={`w-full text-left border-collapse border border-slate-300 ${tableTextClass}`}>
+                  <div className="overflow-x-auto mb-6 print:overflow-visible">
+                    <table
+                      className={`w-full text-left border-collapse border border-slate-300 ${tableTextClass} ${
+                        columns.length >= 13
+                          ? 'print-ultra-compact-table'
+                          : columns.length >= 8
+                          ? 'print-compact-table'
+                          : ''
+                      }`}
+                    >
                       <thead>
                         <tr className="bg-slate-800 text-slate-100 font-bold border-b border-slate-300 align-middle leading-snug print:bg-slate-200 print:text-slate-900">
                           <th className={`${cellPad} border-r border-slate-300 text-center ${isDense ? 'w-7' : 'w-10'}`}>#</th>

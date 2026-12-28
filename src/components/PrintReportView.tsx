@@ -150,6 +150,14 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   });
   const [fontScale, setFontScale] = useState<number>(loadSavedReportFontScale);
   const [imageScale, setImageScale] = useState<number>(loadSavedReportImageScale);
+  const [paperOrientation, setPaperOrientation] = useState<'portrait' | 'landscape'>(() => {
+    try {
+      const saved = localStorage.getItem('commissioning_print_orientation_v1');
+      return saved === 'landscape' ? 'landscape' : 'portrait';
+    } catch {
+      return 'portrait';
+    }
+  });
   const [isFilterOpen, setIsFilterOpen] = useState(true);
   const [selectedEquipmentLocation, setSelectedEquipmentLocation] = useState<string>('ALL');
   const [groupEquipmentByLoc, setGroupEquipmentByLoc] = useState<boolean>(false);
@@ -400,9 +408,49 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             showImageControl={true}
             variant="dark"
           />
-          <span className="text-[11px] text-slate-400">
-            ปรับขนาดตัวอักษรและรูปถ่ายได้ทันทีทั้งบนหน้าจอและตอนพิมพ์ PDF
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setPaperOrientation('portrait');
+                  try {
+                    localStorage.setItem('commissioning_print_orientation_v1', 'portrait');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                  paperOrientation === 'portrait'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                แนวตั้ง (A4)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaperOrientation('landscape');
+                  try {
+                    localStorage.setItem('commissioning_print_orientation_v1', 'landscape');
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                  paperOrientation === 'landscape'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                แนวนอน (A4)
+              </button>
+            </div>
+            <span className="text-[11px] text-slate-400 hidden sm:inline">
+              เลือกแนวนอนสำหรับตารางคอลัมน์กว้าง (เช่น CCTV / NVR)
+            </span>
+          </div>
         </div>
 
         {/* Interactive Table Selection Panel */}
@@ -1031,7 +1079,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
       {/* Printable Paper Document Sheet */}
       <div
-        className="report-scalable max-w-5xl mx-auto bg-white p-8 sm:p-12 shadow-xl border border-slate-200 rounded-2xl print:shadow-none print:border-none print:p-0 print:rounded-none font-sans"
+        className={`report-scalable print-doc-root mx-auto bg-white p-8 sm:p-12 shadow-xl border border-slate-200 rounded-2xl print:shadow-none print:border-none print:p-0 print:rounded-none font-sans ${
+          paperOrientation === 'landscape' ? 'max-w-6xl print-doc-landscape' : 'max-w-5xl'
+        }`}
         data-font-scale={fontScale}
         data-img-scale={imageScale}
       >
@@ -1541,8 +1591,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               </h2>
 
               {showCctvTable && (
-                <div className="overflow-x-auto">
-                  <table className={`w-full text-left border-collapse border border-slate-300 ${cctvTableTextClass}`}>
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table
+                    className={`w-full text-left border-collapse border border-slate-300 print-compact-table ${cctvTableTextClass}`}
+                  >
                     <thead>
                       <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300 align-middle leading-snug">
                         {cctvReportFields.cameraId && (
@@ -1990,8 +2042,12 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               ยังไม่ได้เลือกข้อมูลตารางตั้งค่ากล้องที่จะแสดงในรายงาน — กรุณาเลือกอย่างน้อย 1 หัวข้อจากแผงตัวเลือกด้านบน
                             </div>
                           ) : (
-                            <div className="overflow-x-auto">
-                              <table className="w-full text-left text-[8.5px] border-collapse border border-slate-300 bg-white">
+                            <div className="overflow-x-auto print:overflow-visible">
+                              <table
+                                className={`w-full text-left text-[8.5px] border-collapse border border-slate-300 bg-white ${
+                                  totalCols >= 11 ? 'print-ultra-compact-table' : 'print-compact-table'
+                                }`}
+                              >
                                 <thead>
                                   <tr className="bg-slate-200 font-bold text-slate-900">
                                     {rf.channelNo && (
