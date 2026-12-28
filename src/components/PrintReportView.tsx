@@ -1141,6 +1141,143 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           </div>
         )}
 
+        {/* Separate Equipment Photo Evidence Annex Pages (5 items per page, customizable before/after & equipment info) */}
+        {effectiveShowPhotosAnnex &&
+          activeEquipmentList.length > 0 &&
+          (() => {
+            const photoEntries = activeEquipmentList
+              .map((eq, idx) => ({ eq, itemNumber: idx + 1, installationArea: eq.installationArea }))
+              .filter(({ eq }) =>
+                onlyItemsWithPhotos ? hasSelectedEquipmentPhoto(eq, photoReportConfig) : true
+              );
+
+            if (photoEntries.length === 0) return null;
+
+            const showBothSides =
+              photoReportConfig.showBeforePhoto && photoReportConfig.showAfterPhoto;
+
+            const hasFollowingSections =
+              selectedTables.vlan ||
+              selectedTables.ipSettings ||
+              selectedTables.cctv ||
+              selectedTables.recorders ||
+              selectedTables.accessControl ||
+              selectedTables.accessControlHandover ||
+              selectedTables.fireAlarm ||
+              selectedTables.networkSwitch;
+
+            const ITEMS_PER_PHOTO_PAGE = 5;
+            const photoPages: Array<{
+              entries: typeof photoEntries;
+              locationLabel?: string;
+            }> = [];
+
+            if (selectedEquipmentLocation === 'ALL' && groupEquipmentByLoc) {
+              const grouped = groupItemsByLocation<(typeof photoEntries)[number]>(
+                photoEntries,
+                (entry) => entry.eq.installationArea
+              );
+              grouped.forEach((group) => {
+                for (let i = 0; i < group.items.length; i += ITEMS_PER_PHOTO_PAGE) {
+                  photoPages.push({
+                    entries: group.items.slice(i, i + ITEMS_PER_PHOTO_PAGE),
+                    locationLabel: group.label,
+                  });
+                }
+              });
+            } else {
+              for (let i = 0; i < photoEntries.length; i += ITEMS_PER_PHOTO_PAGE) {
+                photoPages.push({
+                  entries: photoEntries.slice(i, i + ITEMS_PER_PHOTO_PAGE),
+                  locationLabel: activeEquipmentLocationLabel || undefined,
+                });
+              }
+            }
+
+            return photoPages.map((photoPage, pageIdx) => {
+              const isLastPhotoPage = pageIdx === photoPages.length - 1;
+              return (
+                <div
+                  key={`eq-photo-annex-page-${pageIdx}`}
+                  className={`mb-6 pt-4 border-t-2 border-dashed border-slate-300 print:pt-0 print:border-t-0 page-break-before ${
+                    isLastPhotoPage && hasFollowingSections ? 'pb-4 border-b-2 print:pb-0 print:border-b-0 print:break-after-page' : ''
+                  }`}
+                >
+                  <div className="border-b-2 border-slate-900 pb-1.5 mb-2 flex items-baseline justify-between gap-3">
+                    <h2 className="text-sm font-bold text-slate-900 uppercase">
+                      {photoAnnexSectionTitle}
+                      {photoPage.locationLabel ? ` — พื้นที่: ${photoPage.locationLabel}` : ''}
+                    </h2>
+                    <span className="text-[10px] font-mono text-slate-600 shrink-0 tabular-nums">
+                      หน้าภาพถ่าย {pageIdx + 1} / {photoPages.length}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {photoPage.entries.map(({ eq, itemNumber }) => (
+                      <div
+                        key={eq.id}
+                        className="border border-slate-400 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
+                      >
+                        {/* User-Selected Equipment Metadata Bar */}
+                        <EquipmentPhotoInfoBar
+                          item={eq}
+                          itemNumber={itemNumber}
+                          fields={photoReportConfig.fields}
+                          textSizeClass="text-[10.5px]"
+                        />
+
+                        {/* Dynamic 1-Column or 2-Column Before/After Installation Photos */}
+                        <div
+                          className={`grid ${
+                            showBothSides ? 'grid-cols-2 divide-x divide-slate-300' : 'grid-cols-1'
+                          } text-center text-[9.5px]`}
+                        >
+                          {photoReportConfig.showBeforePhoto && (
+                            <div className="p-1.5">
+                              <span className="block font-bold text-blue-800 print:text-slate-900 mb-0.5 leading-tight">
+                                รูปก่อนติดตั้ง (PRE-INSTALLATION)
+                              </span>
+                              {eq.beforeImage ? (
+                                <img
+                                  src={eq.beforeImage}
+                                  alt={`รูปก่อนติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                                  className="w-full rpt-print-annex-5-img object-contain border border-blue-200 bg-slate-50 rounded-xs"
+                                />
+                              ) : (
+                                <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
+                                  ไม่มีรูปก่อนติดตั้ง
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {photoReportConfig.showAfterPhoto && (
+                            <div className="p-1.5">
+                              <span className="block font-bold text-emerald-800 print:text-slate-900 mb-0.5 leading-tight">
+                                รูปหลังติดตั้ง (POST-INSTALLATION)
+                              </span>
+                              {eq.afterImage ? (
+                                <img
+                                  src={eq.afterImage}
+                                  alt={`รูปหลังติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
+                                  className="w-full rpt-print-annex-5-img object-contain border border-emerald-200 bg-slate-50 rounded-xs"
+                                />
+                              ) : (
+                                <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
+                                  ไม่มีรูปหลังติดตั้ง
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            });
+          })()}
+
         {/* Section 2: VLAN & IP Range Scheme */}
         {selectedTables.vlan && (
           <div className="mb-6">
@@ -2077,128 +2214,6 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             })()}
           </div>
         )}
-
-        {/* Separate Equipment Photo Evidence Annex Pages (5 items per page, customizable before/after & equipment info) */}
-        {effectiveShowPhotosAnnex &&
-          activeEquipmentList.length > 0 &&
-          (() => {
-            const photoEntries = activeEquipmentList
-              .map((eq, idx) => ({ eq, itemNumber: idx + 1, installationArea: eq.installationArea }))
-              .filter(({ eq }) =>
-                onlyItemsWithPhotos ? hasSelectedEquipmentPhoto(eq, photoReportConfig) : true
-              );
-
-            if (photoEntries.length === 0) return null;
-
-            const showBothSides =
-              photoReportConfig.showBeforePhoto && photoReportConfig.showAfterPhoto;
-
-            const ITEMS_PER_PHOTO_PAGE = 5;
-            const photoPages: Array<{
-              entries: typeof photoEntries;
-              locationLabel?: string;
-            }> = [];
-
-            if (selectedEquipmentLocation === 'ALL' && groupEquipmentByLoc) {
-              const grouped = groupItemsByLocation<(typeof photoEntries)[number]>(
-                photoEntries,
-                (entry) => entry.eq.installationArea
-              );
-              grouped.forEach((group) => {
-                for (let i = 0; i < group.items.length; i += ITEMS_PER_PHOTO_PAGE) {
-                  photoPages.push({
-                    entries: group.items.slice(i, i + ITEMS_PER_PHOTO_PAGE),
-                    locationLabel: group.label,
-                  });
-                }
-              });
-            } else {
-              for (let i = 0; i < photoEntries.length; i += ITEMS_PER_PHOTO_PAGE) {
-                photoPages.push({
-                  entries: photoEntries.slice(i, i + ITEMS_PER_PHOTO_PAGE),
-                  locationLabel: activeEquipmentLocationLabel || undefined,
-                });
-              }
-            }
-
-            return photoPages.map((photoPage, pageIdx) => (
-              <div
-                key={`eq-photo-annex-page-${pageIdx}`}
-                className="mb-6 pt-4 border-t-2 border-dashed border-slate-300 print:pt-0 print:border-t-0 page-break-before"
-              >
-                <div className="border-b-2 border-slate-900 pb-1.5 mb-2 flex items-baseline justify-between gap-3">
-                  <h2 className="text-sm font-bold text-slate-900 uppercase">
-                    {photoAnnexSectionTitle}
-                    {photoPage.locationLabel ? ` — พื้นที่: ${photoPage.locationLabel}` : ''}
-                  </h2>
-                  <span className="text-[10px] font-mono text-slate-600 shrink-0 tabular-nums">
-                    หน้าภาพถ่าย {pageIdx + 1} / {photoPages.length}
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  {photoPage.entries.map(({ eq, itemNumber }) => (
-                    <div
-                      key={eq.id}
-                      className="border border-slate-400 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
-                    >
-                      {/* User-Selected Equipment Metadata Bar */}
-                      <EquipmentPhotoInfoBar
-                        item={eq}
-                        itemNumber={itemNumber}
-                        fields={photoReportConfig.fields}
-                        textSizeClass="text-[10.5px]"
-                      />
-
-                      {/* Dynamic 1-Column or 2-Column Before/After Installation Photos */}
-                      <div
-                        className={`grid ${
-                          showBothSides ? 'grid-cols-2 divide-x divide-slate-300' : 'grid-cols-1'
-                        } text-center text-[9.5px]`}
-                      >
-                        {photoReportConfig.showBeforePhoto && (
-                          <div className="p-1.5">
-                            <span className="block font-bold text-blue-800 print:text-slate-900 mb-0.5 leading-tight">
-                              รูปก่อนติดตั้ง (PRE-INSTALLATION)
-                            </span>
-                            {eq.beforeImage ? (
-                              <img
-                                src={eq.beforeImage}
-                                alt={`รูปก่อนติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
-                                className="w-full rpt-print-annex-5-img object-contain border border-blue-200 bg-slate-50 rounded-xs"
-                              />
-                            ) : (
-                              <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
-                                ไม่มีรูปก่อนติดตั้ง
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        {photoReportConfig.showAfterPhoto && (
-                          <div className="p-1.5">
-                            <span className="block font-bold text-emerald-800 print:text-slate-900 mb-0.5 leading-tight">
-                              รูปหลังติดตั้ง (POST-INSTALLATION)
-                            </span>
-                            {eq.afterImage ? (
-                              <img
-                                src={eq.afterImage}
-                                alt={`รูปหลังติดตั้ง S/N ${eq.serialNumber || itemNumber}`}
-                                className="w-full rpt-print-annex-5-img object-contain border border-emerald-200 bg-slate-50 rounded-xs"
-                              />
-                            ) : (
-                              <div className="w-full rpt-print-annex-5-img border border-dashed border-slate-200 bg-slate-50 rounded-xs flex items-center justify-center text-slate-400">
-                                ไม่มีรูปหลังติดตั้ง
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ));
-          })()}
 
         {/* Official Sign-Off Signature Blocks */}
         {includeSignatures && (
