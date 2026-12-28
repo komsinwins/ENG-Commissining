@@ -20,6 +20,9 @@ import {
   Link2,
   Layers,
   AlertCircle,
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { CctvConfig, CommissionStatus, Equipment } from '../types';
 import { StorageService } from '../services/storageService';
@@ -123,6 +126,10 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   // Report field selector panel & row selection checkboxes
   const [showReportFieldPanel, setShowReportFieldPanel] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [dragOverPosition, setDragOverPosition] = useState<'above' | 'below'>('above');
   const [batchNotice, setBatchNotice] = useState<string>('');
 
   // Batch add modal state
@@ -721,6 +728,94 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     onRefresh();
   };
 
+  const handleBatchDelete = () => {
+    const idsToDelete = reportItems.map((item) => item.id);
+    if (idsToDelete.length === 0) return;
+    StorageService.deleteCctvs(idsToDelete);
+    const deletedSet = new Set(idsToDelete);
+    setSelectedIds((prev) => {
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (!deletedSet.has(id)) next.add(id);
+      });
+      return next;
+    });
+    setConfirmBatchDelete(false);
+    setConfirmDeleteId(null);
+    setBatchNotice(`ลบข้อมูลกล้อง CCTV สำเร็จจำนวน ${idsToDelete.length} ตัวเรียบร้อยแล้ว`);
+    onRefresh();
+  };
+
+  const handleMoveRow = (id: string, direction: -1 | 1) => {
+    const visibleIdx = filteredItems.findIndex((item) => item.id === id);
+    if (visibleIdx < 0) return;
+    const targetVisibleIdx = visibleIdx + direction;
+    if (targetVisibleIdx < 0 || targetVisibleIdx >= filteredItems.length) return;
+
+    const neighborId = filteredItems[targetVisibleIdx].id;
+    const fullIds = cctvList.map((item) => item.id);
+    const fromFullIdx = fullIds.indexOf(id);
+    const toFullIdx = fullIds.indexOf(neighborId);
+    if (fromFullIdx < 0 || toFullIdx < 0) return;
+
+    [fullIds[fromFullIdx], fullIds[toFullIdx]] = [fullIds[toFullIdx], fullIds[fromFullIdx]];
+    StorageService.reorderCctvs(projectId, fullIds);
+    onRefresh();
+  };
+
+  const handleRowDragStart = (e: React.DragEvent<HTMLTableRowElement>, id: string) => {
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest('input, button, select, textarea, label, a')) {
+      e.preventDefault();
+      return;
+    }
+    setDraggedId(id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', id);
+  };
+
+  const handleRowDragOver = (e: React.DragEvent<HTMLTableRowElement>, targetId: string) => {
+    if (!draggedId || draggedId === targetId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const rect = e.currentTarget.getBoundingClientRect();
+    const midY = rect.top + rect.height / 2;
+    const pos: 'above' | 'below' = e.clientY < midY ? 'above' : 'below';
+    if (dragOverId !== targetId || dragOverPosition !== pos) {
+      setDragOverId(targetId);
+      setDragOverPosition(pos);
+    }
+  };
+
+  const handleRowDrop = (e: React.DragEvent<HTMLTableRowElement>, targetId: string) => {
+    e.preventDefault();
+    const sourceId = draggedId || e.dataTransfer.getData('text/plain');
+    setDraggedId(null);
+    setDragOverId(null);
+    if (!sourceId || sourceId === targetId) return;
+
+    const fullIds = cctvList.map((item) => item.id);
+    const fromIdx = fullIds.indexOf(sourceId);
+    const toIdx = fullIds.indexOf(targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dropAfter = e.clientY >= rect.top + rect.height / 2;
+
+    const [moved] = fullIds.splice(fromIdx, 1);
+    let insertIdx = fullIds.indexOf(targetId);
+    if (dropAfter) insertIdx += 1;
+    fullIds.splice(insertIdx, 0, moved);
+
+    StorageService.reorderCctvs(projectId, fullIds);
+    onRefresh();
+  };
+
+  const handleRowDragEnd = () => {
+    setDraggedId(null);
+    setDragOverId(null);
+  };
+
   const handleExportCSV = () => {
     const headers = [
       'ชื่อกล้อง',
@@ -1126,7 +1221,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
               — Export PDF / CSV จะแสดงเฉพาะกล้องที่เลือก
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {!allFilteredSelected && (
               <button
                 type="button"
@@ -1138,7 +1233,10 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             )}
             <button
               type="button"
-              onClick={clearRowSelection}
+              onClick={() => {
+                setConfirmBatchDelete(false);
+                clearRowSelection();
+              }}
               className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg font-semibold cursor-pointer"
             >
               ล้างการเลือก
@@ -1151,6 +1249,35 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
               <Printer className="w-3.5 h-3.5" />
               <span>Export PDF ({reportItems.length} กล้อง)</span>
             </button>
+            {confirmBatchDelete ? (
+              <div className="inline-flex items-center gap-1.5 pl-2 border-l border-indigo-200">
+                <button
+                  type="button"
+                  onClick={handleBatchDelete}
+                  className="px-3 py-1 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold flex items-center gap-1 cursor-pointer shadow-xs"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>ยืนยันลบ {reportItems.length} กล้อง</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBatchDelete(false)}
+                  className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg font-semibold cursor-pointer"
+                >
+                  ยกเลิก
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmBatchDelete(true)}
+                className="px-3 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg font-bold flex items-center gap-1 cursor-pointer"
+                title="ลบข้อมูลกล้องที่ติ๊กเลือกทั้งหมดพร้อมกัน"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>ลบที่เลือก ({reportItems.length})</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1170,9 +1297,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                     }}
                     onChange={toggleSelectAllFiltered}
                     disabled={filteredItems.length === 0}
-                    title="เลือกกล้องทั้งหมดที่แสดงสำหรับรายงาน"
+                    title="เลือกกล้องทั้งหมดที่แสดงสำหรับรายงานหรือลบพร้อมกัน"
                     className="rounded accent-blue-500 cursor-pointer disabled:opacity-40"
                   />
+                </th>
+                <th className="py-3 px-2 text-center whitespace-nowrap w-20" title="ลากแถวหรือกดลูกศรเพื่อสลับตำแหน่ง">
+                  ลำดับ
                 </th>
                 <th className="py-3 px-3 whitespace-nowrap">ชื่อกล้อง</th>
                 <th className="py-3 px-3 whitespace-nowrap">ยี่ห้อ</th>
@@ -1196,29 +1326,81 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={18} className="py-8 text-center text-slate-400">
+                  <td colSpan={19} className="py-8 text-center text-slate-400">
                     <Camera className="w-8 h-8 mx-auto mb-2 opacity-40" />
                     ยังไม่มีข้อมูลตั้งค่ากล้อง CCTV ในตารางนี้
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item) => {
+                filteredItems.map((item, rowIdx) => {
                   const isChecked = selectedIds.has(item.id);
+                  const isDragging = draggedId === item.id;
+                  const isDragOver = dragOverId === item.id && draggedId !== item.id;
+                  const dropIndicatorClass = isDragOver
+                    ? dragOverPosition === 'above'
+                      ? 'border-t-2 border-t-blue-500'
+                      : 'border-b-2 border-b-blue-500'
+                    : '';
                   return (
                   <tr
                     key={item.id}
-                    className={`transition-colors ${
-                      isChecked ? 'bg-indigo-50/60 hover:bg-indigo-50' : 'hover:bg-slate-50/80'
+                    draggable
+                    onDragStart={(e) => handleRowDragStart(e, item.id)}
+                    onDragOver={(e) => handleRowDragOver(e, item.id)}
+                    onDrop={(e) => handleRowDrop(e, item.id)}
+                    onDragEnd={handleRowDragEnd}
+                    className={`transition-colors ${dropIndicatorClass} ${
+                      isDragging
+                        ? 'opacity-40 bg-blue-50'
+                        : isChecked
+                          ? 'bg-indigo-50/60 hover:bg-indigo-50'
+                          : 'hover:bg-slate-50/80'
                     }`}
                   >
                     <td className="py-3 px-3 text-center">
                       <input
                         type="checkbox"
                         checked={isChecked}
-                        onChange={() => toggleSelectRow(item.id)}
-                        title={`เลือก ${item.cameraId} เพื่อแสดงในรายงาน`}
+                        onChange={() => {
+                          toggleSelectRow(item.id);
+                          setConfirmBatchDelete(false);
+                        }}
+                        title={`เลือก ${item.cameraId} เพื่อแสดงในรายงานหรือลบพร้อมกัน`}
                         className="rounded accent-indigo-600 cursor-pointer"
                       />
+                    </td>
+                    <td className="py-2 px-2 text-center whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <span
+                          className="p-0.5 text-slate-400 hover:text-blue-600 cursor-grab active:cursor-grabbing"
+                          title="ลากเพื่อสลับตำแหน่งแถว"
+                        >
+                          <GripVertical className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="font-mono text-[11px] font-bold text-slate-600 w-5 text-center">
+                          {rowIdx + 1}
+                        </span>
+                        <div className="flex flex-col">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveRow(item.id, -1)}
+                            disabled={rowIdx === 0}
+                            className="p-0.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer leading-none"
+                            title="เลื่อนขึ้น"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveRow(item.id, 1)}
+                            disabled={rowIdx === filteredItems.length - 1}
+                            className="p-0.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer leading-none"
+                            title="เลื่อนลง"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-3 px-3 font-mono font-bold text-blue-700 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">

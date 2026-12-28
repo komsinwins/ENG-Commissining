@@ -1141,6 +1141,33 @@ export const StorageService = {
     const all = this.getCctvs().filter((i) => i.id !== id);
     setItem(KEYS.CCTV, all);
   },
+  deleteCctvs(ids: string[]) {
+    const idSet = new Set(ids);
+    const all = this.getCctvs().filter((i) => !idSet.has(i.id));
+    setItem(KEYS.CCTV, all);
+  },
+  reorderCctvs(projectId: string, orderedIds: string[]) {
+    const all = this.getCctvs();
+    const projectItems = all.filter((i) => i.projectId === projectId);
+    const itemMap = new Map<string, CctvConfig>(projectItems.map((i) => [i.id, i]));
+    const reorderedProjectItems: CctvConfig[] = [];
+
+    orderedIds.forEach((id) => {
+      const found = itemMap.get(id);
+      if (found) {
+        reorderedProjectItems.push(found);
+        itemMap.delete(id);
+      }
+    });
+    // Append any remaining items from this project defensively
+    itemMap.forEach((item) => reorderedProjectItems.push(item));
+
+    let ptr = 0;
+    const nextAll = all.map((item) =>
+      item.projectId === projectId ? reorderedProjectItems[ptr++] : item
+    );
+    setItem(KEYS.CCTV, nextAll);
+  },
 
   // 4.1 CCTV Handover Documentation
   getCctvHandovers(projectId?: string): CctvHandoverItem[] {
