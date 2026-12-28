@@ -813,42 +813,51 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
     setIsModalOpen(true);
   };
 
-  // High-clarity image compression (1024x768 @ 0.88 JPEG) for crisp A4 portrait print output
+  // High-clarity image compression (1024x768 @ 0.84 JPEG) with safe fallback for crisp A4 portrait print output
   const compressImageFile = (file: File, onDone: (dataUrl: string) => void) => {
     const reader = new FileReader();
     reader.onload = (event) => {
+      const rawDataUrl = typeof event.target?.result === 'string' ? event.target.result : '';
+      if (!rawDataUrl) return;
       const img = new Image();
       img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 1024;
-        const MAX_HEIGHT = 768;
-        let width = img.width;
-        let height = img.height;
+        try {
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 1024;
+          const MAX_HEIGHT = 768;
+          let width = img.width;
+          let height = img.height;
 
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height = Math.round((height * MAX_WIDTH) / width);
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height = Math.round((height * MAX_WIDTH) / width);
+              width = MAX_WIDTH;
+            }
+          } else if (height > MAX_HEIGHT) {
             width = Math.round((width * MAX_HEIGHT) / height);
             height = MAX_HEIGHT;
           }
-        }
 
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.88);
-          onDone(compressedDataUrl);
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.84);
+            onDone(compressedDataUrl);
+          } else {
+            onDone(rawDataUrl);
+          }
+        } catch {
+          onDone(rawDataUrl);
         }
       };
-      img.src = event.target?.result as string;
+      img.onerror = () => {
+        onDone(rawDataUrl);
+      };
+      img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
   };
@@ -878,6 +887,7 @@ export const EquipmentTable: React.FC<EquipmentTableProps> = ({
         [field]: dataUrl,
       };
       StorageService.saveEquipment(updatedItem);
+      void StorageService.flushAllToDurableStorage();
       onRefresh();
     });
     e.target.value = '';

@@ -70,6 +70,7 @@ export const FIREBASE_CONSTRAINTS = {
   DOC_VERSION_MAX_LEN: 50,
   DOC_UPLOADER_MAX_LEN: 150,
   DOC_SYSTEM_MAX_LEN: 60,
+  IMAGE_DATA_URL_MAX_LEN: 400000,
 } as const;
 
 export enum OperationType {
@@ -156,6 +157,63 @@ function sanitizeId(rawId: string, fallbackPrefix = 'item'): string {
 function clampString(val: string | undefined | null, maxLen: number, fallback = ''): string {
   const str = String(val ?? fallback).trim();
   return (str || fallback).slice(0, maxLen);
+}
+
+// Re-compress oversized base64 images so Firestore equipment documents always remain safely under the 1 MiB limit
+async function prepareImageForFirestore(
+  dataUrl?: string,
+  maxChars = 350000
+): Promise<string> {
+  if (!dataUrl || typeof dataUrl !== 'string') return '';
+  const trimmed = dataUrl.trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= maxChars) return trimmed;
+
+  if (typeof document === 'undefined' || !trimmed.startsWith('data:image/')) {
+    return trimmed.length <= FIREBASE_CONSTRAINTS.IMAGE_DATA_URL_MAX_LEN ? trimmed : '';
+  }
+
+  const reencode = (maxDim: number, quality: number): Promise<string> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let width = img.width;
+          let height = img.height;
+          if (width > height && width > maxDim) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else if (height >= width && height > maxDim) {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, width);
+          canvas.height = Math.max(1, height);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve('');
+            return;
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch {
+          resolve('');
+        }
+      };
+      img.onerror = () => resolve('');
+      img.src = trimmed;
+    });
+
+  const medium = await reencode(800, 0.72);
+  if (medium && medium.length <= maxChars) return medium;
+
+  const compact = await reencode(640, 0.58);
+  if (compact && compact.length <= maxChars) return compact;
+
+  return compact.length <= FIREBASE_CONSTRAINTS.IMAGE_DATA_URL_MAX_LEN ? compact : '';
 }
 
 // Google Sign-In / Sign-Out
@@ -278,6 +336,9 @@ export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
   const validStatuses: CommissionStatus[] = ['Pending', 'In Progress', 'Passed', 'Failed'];
   const safeStatus = validStatuses.includes(item.status) ? item.status : 'Pending';
 
+  const safeBeforeImage = await prepareImageForFirestore(item.beforeImage);
+  const safeAfterImage = await prepareImageForFirestore(item.afterImage);
+
   try {
     const existingSnap = await getDoc(docRef);
     if (existingSnap.exists()) {
@@ -298,6 +359,8 @@ export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
         location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, ''),
         status: safeStatus,
         notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        beforeImage: safeBeforeImage,
+        afterImage: safeAfterImage,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -316,6 +379,8 @@ export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
         location: clampString(item.location, FIREBASE_CONSTRAINTS.LOCATION_MAX_LEN, ''),
         status: safeStatus,
         notes: clampString(item.notes, FIREBASE_CONSTRAINTS.NOTES_MAX_LEN, ''),
+        beforeImage: safeBeforeImage,
+        afterImage: safeAfterImage,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -644,6 +709,8 @@ export async function pullAllFromFirestore(): Promise<{
             location: eData.location || '',
             status: (eData.status as CommissionStatus) || 'Pending',
             notes: eData.notes || '',
+            beforeImage: typeof eData.beforeImage === 'string' ? eData.beforeImage : '',
+            afterImage: typeof eData.afterImage === 'string' ? eData.afterImage : '',
           });
         });
       } catch (eqErr) {

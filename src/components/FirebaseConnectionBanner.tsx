@@ -70,6 +70,7 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
     setErrorMessage('');
     setStatusMessage('');
     try {
+      await StorageService.flushAllToDurableStorage();
       const allProjects = StorageService.getProjects();
       const allEquipment = StorageService.getEquipment();
       const allDocuments = StorageService.getProjectDocuments();
@@ -78,7 +79,7 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
       const res = await pushAllToFirestore(allProjects, allEquipment, allDocuments);
       await syncEquipmentCatalogToFirestore(catalog);
       setStatusMessage(
-        `ซิงค์ขึ้น Firebase สำเร็จ: ${res.projectsCount} โครงการ, ${res.equipmentCount} อุปกรณ์, ${res.documentsCount} เอกสาร`
+        `ซิงค์ขึ้น Firebase สำเร็จ: ${res.projectsCount} โครงการ, ${res.equipmentCount} อุปกรณ์ (รวมรูปภาพ), ${res.documentsCount} เอกสาร`
       );
       onDataSynced();
     } catch (err) {
@@ -109,8 +110,10 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
         );
       } else {
         cloudData.projects.forEach((p) => StorageService.saveProject(p));
-        cloudData.equipment.forEach((eq) => StorageService.saveEquipment(eq));
+        // Merge equipment safely so local photos are never overwritten by empty cloud fields
+        cloudData.equipment.forEach((eq) => StorageService.mergeEquipmentFromCloud(eq));
         cloudData.documents.forEach((docItem) => StorageService.saveProjectDocument(docItem));
+        await StorageService.flushAllToDurableStorage();
         setStatusMessage(
           `ดึงข้อมูลจาก Firebase สำเร็จ: ${cloudData.projects.length} โครงการ, ${cloudData.equipment.length} อุปกรณ์, ${cloudData.documents.length} เอกสาร`
         );

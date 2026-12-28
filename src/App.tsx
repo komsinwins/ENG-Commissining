@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   BarChart3,
@@ -26,6 +26,14 @@ import {
   X,
   Plus,
   LayoutGrid,
+  Save,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Upload,
+  HardDrive,
+  Loader2,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 import {
@@ -80,8 +88,17 @@ import { CctvStorageCalculatorModal } from './components/Tools/CctvStorageCalcul
 import { CreateProjectModal } from './components/CreateProjectModal';
 import { PrintReportView } from './components/PrintReportView';
 import { EquipmentA4ReportView } from './components/EquipmentA4ReportView';
+import { Modal } from './components/Modal';
+import { FirebaseConnectionBanner } from './components/FirebaseConnectionBanner';
+import {
+  auth,
+  pushAllToFirestore,
+  syncEquipmentCatalogToFirestore,
+  syncPersonnelCatalogToFirestore,
+} from './firebase';
 
 export default function App() {
+  const [isStorageReady, setIsStorageReady] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string>('');
   // Start on the Project Directory first ("เริ่มจากโครงการ")
@@ -132,12 +149,36 @@ export default function App() {
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
 
-  useEffect(() => {
-    StorageService.initStorage();
-    loadAllData();
+  // Explicit Save & Durable Storage State
+  const [isSaving, setIsSaving] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(() =>
+    StorageService.getLastSavedAt()
+  );
+  const [savedImagesCount, setSavedImagesCount] = useState<number>(0);
+  const [saveToast, setSaveToast] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [isDataManagerOpen, setIsDataManagerOpen] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error', message: string) => {
+    setSaveToast({ type, message });
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setSaveToast(null);
+    }, 4500);
   }, []);
 
-  const loadProjectScopedData = (projectId: string) => {
+  const loadProjectScopedData = useCallback((projectId: string) => {
     if (!projectId) return;
     setEquipmentList(StorageService.getEquipment(projectId));
     setVlanList(StorageService.getVlans(projectId));
@@ -158,9 +199,9 @@ export default function App() {
     setConferenceList(StorageService.getConferences(projectId));
     setConferenceHandoverList(StorageService.getConferenceHandovers(projectId));
     setDocumentList(StorageService.getProjectDocuments(projectId));
-  };
+  }, []);
 
-  const loadAllData = () => {
+  const loadAllData = useCallback(() => {
     const allProjects = StorageService.getProjects();
     setProjects(allProjects);
 
@@ -174,6 +215,156 @@ export default function App() {
       StorageService.setActiveProjectId(validActiveId);
       loadProjectScopedData(validActiveId);
     }
+    setSavedImagesCount(StorageService.countStoredImages());
+    setLastSavedAt(StorageService.getLastSavedAt());
+  }, [loadProjectScopedData]);
+
+  // Hydrate high-capacity IndexedDB before rendering so saved photos & new entries are never lost on refresh
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      await StorageService.initStorageAsync();
+      if (cancelled) return;
+      loadAllData();
+      setHasUnsavedChanges(StorageService.hasUnsavedChanges());
+      setIsStorageReady(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAllData]);
+
+  // Sync unsaved/saved indicators whenever any screen modifies data or uploads images
+  useEffect(() => {
+    const handleChanged = () => {
+      setHasUnsavedChanges(StorageService.hasUnsavedChanges());
+      setSavedImagesCount(StorageService.countStoredImages());
+    };
+    const handleSaved = () => {
+      setHasUnsavedChanges(StorageService.hasUnsavedChanges());
+      setLastSavedAt(StorageService.getLastSavedAt());
+      setSavedImagesCount(StorageService.countStoredImages());
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && StorageService.hasUnsavedChanges()) {
+        void StorageService.flushAllToDurableStorage();
+      }
+    };
+
+    window.addEventListener('commissioning:storage-changed', handleChanged);
+    window.addEventListener('commissioning:storage-saved', handleSaved);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('commissioning:storage-changed', handleChanged);
+      window.removeEventListener('commissioning:storage-saved', handleSaved);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Explicit Save Command: durably commits all data & images to IndexedDB (+ Firebase Cloud if signed in)
+  const handleSaveAllData = useCallback(async () => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      const result = await StorageService.flushAllToDurableStorage();
+      setLastSavedAt(result.savedAt);
+      setHasUnsavedChanges(false);
+      setSavedImagesCount(result.imagesCount);
+
+      let cloudSuffix = '';
+      if (auth.currentUser) {
+        try {
+          await pushAllToFirestore(
+            StorageService.getProjects(),
+            StorageService.getEquipment(),
+            StorageService.getProjectDocuments()
+          );
+          await syncEquipmentCatalogToFirestore(StorageService.getEquipmentCatalog());
+          await syncPersonnelCatalogToFirestore(StorageService.getPersonnelCatalog());
+          cloudSuffix = ' และซิงค์ขึ้น Cloud แล้ว';
+        } catch (cloudErr) {
+          console.warn('Cloud sync warning during save:', cloudErr);
+          cloudSuffix = ' (บันทึกในเครื่องแล้ว — ซิงค์ Cloud ไม่สำเร็จ)';
+        }
+      }
+
+      const summaryText = `บันทึกข้อมูลเรียบร้อยแล้ว (${result.projectsCount} โครงการ · ${result.equipmentCount} อุปกรณ์ · ${result.imagesCount} รูปภาพ)${cloudSuffix}`;
+      if (result.success) {
+        showToast('success', summaryText);
+      } else {
+        showToast(
+          'error',
+          'ไม่สามารถยืนยันการบันทึกลงพื้นที่จัดเก็บของเบราว์เซอร์ได้ กรุณาส่งออกไฟล์สำรองข้อมูล (.json)'
+        );
+      }
+    } catch (err) {
+      console.error('Save all failed:', err);
+      showToast('error', 'เกิดข้อผิดพลาดระหว่างการบันทึกข้อมูล กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setIsSaving(false);
+    }
+  }, [isSaving, showToast]);
+
+  // Bind Ctrl+S / Cmd+S shortcut to save all data immediately
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void handleSaveAllData();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleSaveAllData]);
+
+  const handleExportBackupFile = async () => {
+    setBackupMessage(null);
+    await StorageService.flushAllToDurableStorage();
+    const json = StorageService.exportBackupJSON();
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const dateStamp = new Date().toISOString().split('T')[0];
+    link.href = url;
+    link.setAttribute('download', `commissioning-backup-${dateStamp}.json`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setBackupMessage({
+      type: 'success',
+      text: 'ดาวน์โหลดไฟล์สำรองข้อมูลทั้งหมด (รวมรูปภาพทุกโครงการ) เรียบร้อยแล้ว',
+    });
+  };
+
+  const handleImportBackupFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBackupMessage(null);
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const text = typeof event.target?.result === 'string' ? event.target.result : '';
+      const ok = StorageService.importBackupJSON(text);
+      if (ok) {
+        const res = await StorageService.flushAllToDurableStorage();
+        loadAllData();
+        setBackupMessage({
+          type: 'success',
+          text: `นำเข้าและบันทึกข้อมูลสำเร็จ (${res.projectsCount} โครงการ · ${res.equipmentCount} อุปกรณ์ · ${res.imagesCount} รูปภาพ)`,
+        });
+        showToast('success', 'นำเข้าข้อมูลสำรองและบันทึกเรียบร้อยแล้ว');
+      } else {
+        setBackupMessage({
+          type: 'error',
+          text: 'ไฟล์สำรองข้อมูลไม่ถูกต้องหรือไม่สามารถอ่านได้ กรุณาตรวจสอบไฟล์ .json',
+        });
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
   };
 
   const activeProject = projects.find((p) => p.id === activeProjectId);
@@ -446,6 +637,17 @@ export default function App() {
     );
   }
 
+  if (!isStorageReady) {
+    return (
+      <div className="min-h-screen bg-[#f4f7fc] flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-slate-600">
+          <Loader2 className="w-6 h-6 text-blue-600 animate-spin" />
+          <span className="text-xs font-medium">กำลังโหลดข้อมูลโครงการและรูปภาพที่บันทึกไว้...</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f4f7fc] bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.08),_transparent_52%)] text-slate-900 flex flex-col font-sans selection:bg-blue-600 selection:text-white pb-16">
       {/* Top Bar */}
@@ -455,6 +657,15 @@ export default function App() {
           setIsMobileSidebarOpen(false);
         }}
         activeProjectName={viewMode === 'workspace' ? activeProject?.projectName : undefined}
+        onSaveAll={() => void handleSaveAllData()}
+        isSaving={isSaving}
+        hasUnsavedChanges={hasUnsavedChanges}
+        lastSavedAt={lastSavedAt}
+        savedImagesCount={savedImagesCount}
+        onOpenDataManager={() => {
+          setBackupMessage(null);
+          setIsDataManagerOpen(true);
+        }}
       />
 
       {/* Main Content Area */}
@@ -852,6 +1063,168 @@ export default function App() {
         onClose={() => setIsStorageCalcOpen(false)}
       />
 
+      {/* Data Persistence, Backup & Firebase Cloud Sync Modal */}
+      <Modal
+        isOpen={isDataManagerOpen}
+        onClose={() => setIsDataManagerOpen(false)}
+        title="จัดการการบันทึก สำรองข้อมูล และซิงค์ Cloud"
+        subtitle="ข้อมูลและรูปภาพทั้งหมดถูกจัดเก็บในฐานข้อมูล IndexedDB ความจุสูงภายในเครื่อง และสามารถสำรองไฟล์หรือซิงค์ขึ้น Firebase Cloud ได้"
+        maxWidth="2xl"
+      >
+        <div className="space-y-5">
+          {/* Local Durable Storage Summary */}
+          <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <HardDrive className="w-4 h-4 text-blue-600" />
+                <span>ฐานข้อมูลความจุสูงในเครื่อง (IndexedDB)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSaveAllData()}
+                disabled={isSaving}
+                className="px-3.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60 text-white text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+              >
+                {isSaving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                <span>{isSaving ? 'กำลังบันทึก...' : 'บันทึกข้อมูลทั้งหมดทันที'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 pt-1">
+              <div className="bg-white border border-blue-100/80 rounded-lg px-3 py-2.5">
+                <div className="text-[11px] text-slate-500">โครงการทั้งหมด</div>
+                <div className="text-base font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
+                  {projects.length}
+                </div>
+              </div>
+              <div className="bg-white border border-blue-100/80 rounded-lg px-3 py-2.5">
+                <div className="text-[11px] text-slate-500">อุปกรณ์ทุกโครงการ</div>
+                <div className="text-base font-semibold text-slate-900 font-mono tabular-nums mt-0.5">
+                  {StorageService.getEquipment().length}
+                </div>
+              </div>
+              <div className="bg-white border border-blue-100/80 rounded-lg px-3 py-2.5">
+                <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                  <ImageIcon className="w-3 h-3 text-blue-500" />
+                  <span>รูปภาพที่จัดเก็บ</span>
+                </div>
+                <div className="text-base font-semibold text-blue-700 font-mono tabular-nums mt-0.5">
+                  {savedImagesCount}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span>
+                {lastSavedAt
+                  ? `บันทึกล่าสุด: ${new Date(lastSavedAt).toLocaleString('th-TH')}`
+                  : 'ยังไม่ได้กดบันทึกด้วยตนเองในรอบนี้'}
+              </span>
+              <span className={hasUnsavedChanges ? 'text-amber-700 font-medium' : 'text-emerald-700 font-medium'}>
+                {hasUnsavedChanges ? 'มีข้อมูลใหม่รอการบันทึก' : 'บันทึกครบถ้วนแล้ว'}
+              </span>
+            </div>
+          </div>
+
+          {/* Local JSON Backup & Restore */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+            <div>
+              <h4 className="text-xs font-semibold text-slate-900">สำรองและกู้คืนไฟล์ข้อมูล (.json)</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                ส่งออกข้อมูลทุกโครงการ ตารางอุปกรณ์ ซีเรียลนัมเบอร์ และรูปภาพทั้งหมดเก็บไว้เป็นไฟล์สำรอง หรือนำเข้ากลับเครื่องอื่นได้ทันที
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleExportBackupFile()}
+                className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>ส่งออกไฟล์สำรอง (.json)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => backupFileInputRef.current?.click()}
+                className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>นำเข้าไฟล์สำรอง (.json)</span>
+              </button>
+              <input
+                ref={backupFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportBackupFile}
+                className="hidden"
+              />
+            </div>
+
+            {backupMessage && (
+              <div
+                className={`text-xs px-3 py-2 rounded-lg flex items-center gap-2 ${
+                  backupMessage.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200/80'
+                }`}
+              >
+                {backupMessage.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                )}
+                <span>{backupMessage.text}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Firebase Cloud Sync */}
+          <div>
+            <FirebaseConnectionBanner onDataSynced={loadAllData} />
+          </div>
+        </div>
+      </Modal>
+
+      {/* Save Confirmation Toast */}
+      <AnimatePresence>
+        {saveToast && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.98 }}
+            transition={{ duration: 0.18 }}
+            className="fixed bottom-18 right-4 sm:right-6 z-50 max-w-md"
+          >
+            <div
+              className={`flex items-start gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium ${
+                saveToast.type === 'success'
+                  ? 'bg-slate-900 text-white border-slate-800'
+                  : 'bg-rose-600 text-white border-rose-700'
+              }`}
+            >
+              {saveToast.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-100 shrink-0 mt-0.5" />
+              )}
+              <span className="leading-relaxed">{saveToast.message}</span>
+              <button
+                type="button"
+                onClick={() => setSaveToast(null)}
+                className="text-white/70 hover:text-white ml-1 shrink-0 cursor-pointer"
+                aria-label="ปิดการแจ้งเตือน"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Quiet Footer */}
       <footer className="bg-white/70 border-t border-blue-100/70 py-5 mt-auto text-xs text-slate-400">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
@@ -860,16 +1233,16 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Bottom Dock Bar: โครงการทั้งหมด & สร้างโครงการใหม่ */}
+      {/* Bottom Dock Bar: โครงการทั้งหมด, บันทึกข้อมูล & สร้างโครงการใหม่ */}
       <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-blue-100/90 shadow-[0_-4px_20px_-8px_rgba(37,99,235,0.12)]">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
               setViewMode('projects');
               setIsMobileSidebarOpen(false);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-medium transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-medium transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
               viewMode === 'projects'
                 ? 'bg-blue-50 text-blue-700 border border-blue-200/80'
                 : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50/60'
@@ -880,17 +1253,37 @@ export default function App() {
             <span className="font-mono text-[11px] tabular-nums opacity-80">({projects.length})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingProject(null);
-              setIsProjectModalOpen(true);
-            }}
-            className="px-4 py-2 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-sm shadow-blue-600/20"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>สร้างโครงการใหม่</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleSaveAllData()}
+              disabled={isSaving}
+              className={`px-3.5 py-2 text-xs font-medium rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 ${
+                hasUnsavedChanges
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20'
+                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90'
+              }`}
+            >
+              {isSaving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Save className="w-3.5 h-3.5" />
+              )}
+              <span>{isSaving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProject(null);
+                setIsProjectModalOpen(true);
+              }}
+              className="px-3.5 sm:px-4 py-2 text-xs font-medium text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl transition-all inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer shadow-sm shadow-blue-600/20"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>สร้างโครงการใหม่</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

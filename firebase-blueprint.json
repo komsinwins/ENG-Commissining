@@ -221,6 +221,18 @@
           "minLength": 0,
           "maxLength": 1000
         },
+        "beforeImage": {
+          "type": "string",
+          "description": "Compressed before-installation photo data URL (bounded to fit within Firestore 1 MiB document limit)",
+          "minLength": 0,
+          "maxLength": 400000
+        },
+        "afterImage": {
+          "type": "string",
+          "description": "Compressed after-installation photo data URL (bounded to fit within Firestore 1 MiB document limit)",
+          "minLength": 0,
+          "maxLength": 400000
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

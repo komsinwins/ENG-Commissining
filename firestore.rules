@@ -136,6 +136,8 @@ service cloud.firestore {
           'location',
           'status',
           'notes',
+          'beforeImage',
+          'afterImage',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -158,6 +160,8 @@ service cloud.firestore {
         data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
         data.status in ['Pending', 'In Progress', 'Passed', 'Failed'] &&
         data.notes is string && data.notes.size() <= 1000 &&
+        (!('beforeImage' in data) || (data.beforeImage is string && data.beforeImage.size() <= 400000)) &&
+        (!('afterImage' in data) || (data.afterImage is string && data.afterImage.size() <= 400000)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
@@ -360,7 +364,7 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           existing().status != 'Passed' &&
           isParentProjectEditable(projectId) && (
-            // Action 1: Update Equipment Specification & Location
+            // Action 1: Update Equipment Specification, Location & Photos
             incoming().diff(existing()).affectedKeys().hasOnly([
               'systemType',
               'deviceType',
@@ -373,6 +377,8 @@ service cloud.firestore {
               'location',
               'status',
               'notes',
+              'beforeImage',
+              'afterImage',
               'updatedAt'
             ]) ||
             // Action 2: Update Commissioning Test Status Only

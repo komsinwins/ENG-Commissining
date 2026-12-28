@@ -70,6 +70,12 @@ import {
   syncDocumentToFirestore,
   deleteDocumentFromFirestore,
 } from '../firebase';
+import {
+  idbGetAllEntries,
+  idbPutEntry,
+  idbPutMany,
+  estimateDurableStorageUsage,
+} from './durableStorage';
 
 const KEYS = {
   ACTIVE_PROJECT_ID: 'commissioning_active_project_id',
@@ -98,22 +104,130 @@ const KEYS = {
   PERSONNEL_CATALOG: 'commissioning_personnel_catalog',
 };
 
-function getItem<T>(key: string, fallback: T): T {
+const LAST_SAVED_AT_KEY = 'commissioning_last_saved_at';
+const MAX_LOCALSTORAGE_MIRROR_CHARS = 350_000;
+
+// Authoritative synchronous in-memory cache hydrated from IndexedDB on startup.
+// All writes update memoryCache immediately + persist durably to IndexedDB (hundreds of MB capacity).
+const memoryCache = new Map<string, unknown>();
+const pendingIdbWrites = new Set<Promise<boolean>>();
+let isHydratedFromIdb = false;
+let hasUnflushedChanges = false;
+let lastSavedAtIso: string | null = (() => {
   try {
-    const data = localStorage.getItem(key);
-    return data ? JSON.parse(data) : fallback;
-  } catch (err) {
-    console.error(`Error reading ${key} from localStorage:`, err);
-    return fallback;
+    return typeof localStorage !== 'undefined'
+      ? localStorage.getItem(LAST_SAVED_AT_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+})();
+
+function emitStorageEvent(eventName: 'commissioning:storage-changed' | 'commissioning:storage-saved') {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(eventName));
   }
 }
 
-function setItem<T>(key: string, value: T): void {
+function readFromLocalStorageRaw<T>(key: string): { found: boolean; value?: T } {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (err) {
-    console.error(`Error writing ${key} to localStorage:`, err);
+    const raw = localStorage.getItem(key);
+    if (raw === null) return { found: false };
+    return { found: true, value: JSON.parse(raw) as T };
+  } catch {
+    return { found: false };
   }
+}
+
+function hasStoredKey(key: string): boolean {
+  if (memoryCache.has(key)) return true;
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function getItem<T>(key: string, fallback: T): T {
+  if (memoryCache.has(key)) {
+    const cached = memoryCache.get(key);
+    if (cached !== undefined && cached !== null) {
+      return cached as T;
+    }
+  }
+  const fromLocal = readFromLocalStorageRaw<T>(key);
+  if (fromLocal.found && fromLocal.value !== undefined) {
+    memoryCache.set(key, fromLocal.value);
+    return fromLocal.value;
+  }
+  return fallback;
+}
+
+function setItem<T>(key: string, value: T, options?: { silent?: boolean }): void {
+  // 1. Update authoritative in-memory cache synchronously so UI/onRefresh NEVER loses images or new edits
+  memoryCache.set(key, value);
+
+  // 2. Persist full payload (including all high-res images) durably to IndexedDB
+  const writePromise = idbPutEntry(key, value).finally(() => {
+    pendingIdbWrites.delete(writePromise);
+  });
+  pendingIdbWrites.add(writePromise);
+
+  // 3. Best-effort mirror to localStorage only when small enough to never choke quota
+  try {
+    const serialized = JSON.stringify(value);
+    if (serialized.length <= MAX_LOCALSTORAGE_MIRROR_CHARS) {
+      localStorage.setItem(key, serialized);
+    } else {
+      // Remove stale oversized copy from localStorage so small metadata keys always fit;
+      // IndexedDB is the durable source of truth for media-heavy collections.
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // QuotaExceededError on localStorage is safely absorbed because IndexedDB holds the complete dataset
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore cleanup error
+    }
+  }
+
+  if (!options?.silent) {
+    hasUnflushedChanges = true;
+    emitStorageEvent('commissioning:storage-changed');
+  }
+}
+
+function countDataUrlsInValue(value: unknown): number {
+  if (!value) return 0;
+  if (typeof value === 'string') {
+    return value.startsWith('data:image/') ? 1 : 0;
+  }
+  if (Array.isArray(value)) {
+    let total = 0;
+    for (const item of value) {
+      total += countDataUrlsInValue(item);
+    }
+    return total;
+  }
+  if (typeof value === 'object') {
+    let total = 0;
+    for (const val of Object.values(value as Record<string, unknown>)) {
+      total += countDataUrlsInValue(val);
+    }
+    return total;
+  }
+  return 0;
+}
+
+export interface DurableSaveResult {
+  success: boolean;
+  savedAt: string;
+  projectsCount: number;
+  equipmentCount: number;
+  imagesCount: number;
+  usedBytes?: number;
+  quotaBytes?: number;
 }
 
 export function normalizeSwitchPort(
@@ -225,67 +339,210 @@ export function resizeSwitchPorts(
 }
 
 export const StorageService = {
+  // Hydrate memory cache from high-capacity IndexedDB before rendering app data
+  async initStorageAsync(): Promise<void> {
+    if (!isHydratedFromIdb) {
+      const idbEntries = await idbGetAllEntries();
+      const allKeys = Object.values(KEYS);
+
+      for (const [k, v] of Object.entries(idbEntries)) {
+        if (v !== undefined && v !== null) {
+          memoryCache.set(k, v);
+        }
+      }
+
+      // Migrate any legacy localStorage entries not yet in IndexedDB
+      const toMigrate: Array<[string, unknown]> = [];
+      for (const key of allKeys) {
+        if (!memoryCache.has(key)) {
+          if (key === KEYS.ACTIVE_PROJECT_ID) {
+            try {
+              const rawId = localStorage.getItem(key);
+              if (rawId) {
+                const cleaned = rawId.replace(/^"+|"+$/g, '');
+                memoryCache.set(key, cleaned);
+                toMigrate.push([key, cleaned]);
+              }
+            } catch {
+              // ignore
+            }
+          } else {
+            const fromLocal = readFromLocalStorageRaw(key);
+            if (fromLocal.found && fromLocal.value !== undefined) {
+              memoryCache.set(key, fromLocal.value);
+              toMigrate.push([key, fromLocal.value]);
+            }
+          }
+        }
+      }
+
+      if (toMigrate.length > 0) {
+        await idbPutMany(toMigrate);
+      }
+
+      isHydratedFromIdb = true;
+    }
+
+    this.initStorage();
+    if (pendingIdbWrites.size > 0) {
+      await Promise.allSettled(Array.from(pendingIdbWrites));
+    }
+  },
+
+  hasUnsavedChanges(): boolean {
+    return hasUnflushedChanges || pendingIdbWrites.size > 0;
+  },
+
+  getLastSavedAt(): string | null {
+    return lastSavedAtIso;
+  },
+
+  countStoredImages(): number {
+    let total = 0;
+    const mediaKeys = [
+      KEYS.EQUIPMENT,
+      KEYS.CCTV_HANDOVER,
+      KEYS.RECORDER,
+      KEYS.ACCESS_CONTROL_HANDOVER,
+      KEYS.FIRE_ALARM_HANDOVER,
+      KEYS.NETWORK_SWITCH,
+      KEYS.NETWORK_HANDOVER,
+      KEYS.ACCESS_POINT_HANDOVER,
+      KEYS.PUBLIC_ADDRESS_HANDOVER,
+      KEYS.CONFERENCE_HANDOVER,
+    ];
+    for (const key of mediaKeys) {
+      const val = memoryCache.get(key);
+      if (val) {
+        total += countDataUrlsInValue(val);
+      }
+    }
+    return total;
+  },
+
+  // Explicit Save command: verify and persist ALL collections & images into IndexedDB
+  async flushAllToDurableStorage(): Promise<DurableSaveResult> {
+    if (pendingIdbWrites.size > 0) {
+      await Promise.allSettled(Array.from(pendingIdbWrites));
+    }
+
+    const entries: Array<[string, unknown]> = [
+      [KEYS.PROJECTS, this.getProjects()],
+      [KEYS.EQUIPMENT, this.getEquipment()],
+      [KEYS.VLAN, this.getVlans()],
+      [KEYS.IP_SETTINGS, this.getIpSettings()],
+      [KEYS.CCTV, this.getCctvs()],
+      [KEYS.CCTV_HANDOVER, this.getCctvHandovers()],
+      [KEYS.RECORDER, this.getRecorders()],
+      [KEYS.ACCESS_CONTROL, this.getAccessControls()],
+      [KEYS.ACCESS_CONTROL_HANDOVER, this.getAccessControlHandovers()],
+      [KEYS.FIRE_ALARM, this.getFireAlarms()],
+      [KEYS.FIRE_ALARM_HANDOVER, this.getFireAlarmHandovers()],
+      [KEYS.NETWORK_SWITCH, this.getNetworkSwitches()],
+      [KEYS.NETWORK_HANDOVER, this.getNetworkHandovers()],
+      [KEYS.ACCESS_POINT, this.getAccessPoints()],
+      [KEYS.ACCESS_POINT_HANDOVER, this.getAccessPointHandovers()],
+      [KEYS.PUBLIC_ADDRESS, this.getPublicAddresses()],
+      [KEYS.PUBLIC_ADDRESS_HANDOVER, this.getPublicAddressHandovers()],
+      [KEYS.CONFERENCE, this.getConferences()],
+      [KEYS.CONFERENCE_HANDOVER, this.getConferenceHandovers()],
+      [KEYS.SERIAL_NUMBERS, this.getSerialNumbers()],
+      [KEYS.PROJECT_DOCUMENTS, this.getProjectDocuments()],
+      [KEYS.EQUIPMENT_CATALOG, this.getEquipmentCatalog()],
+      [KEYS.PERSONNEL_CATALOG, this.getPersonnelCatalog()],
+      [KEYS.ACTIVE_PROJECT_ID, this.getActiveProjectId()],
+    ];
+
+    for (const [k, v] of entries) {
+      memoryCache.set(k, v);
+    }
+
+    const ok = await idbPutMany(entries);
+    const savedAt = new Date().toISOString();
+    if (ok) {
+      hasUnflushedChanges = false;
+      lastSavedAtIso = savedAt;
+      try {
+        localStorage.setItem(LAST_SAVED_AT_KEY, savedAt);
+      } catch {
+        // ignore localStorage mirror error
+      }
+      emitStorageEvent('commissioning:storage-saved');
+    }
+
+    const usage = await estimateDurableStorageUsage();
+    return {
+      success: ok,
+      savedAt,
+      projectsCount: this.getProjects().length,
+      equipmentCount: this.getEquipment().length,
+      imagesCount: this.countStoredImages(),
+      usedBytes: usage?.usedBytes,
+      quotaBytes: usage?.quotaBytes,
+    };
+  },
+
   // Initialize storage if empty
   initStorage() {
-    if (!localStorage.getItem(KEYS.PROJECTS)) {
-      setItem(KEYS.PROJECTS, SAMPLE_PROJECTS);
-      setItem(KEYS.EQUIPMENT, SAMPLE_EQUIPMENT);
-      setItem(KEYS.VLAN, SAMPLE_VLAN_IP_RANGES);
-      setItem(KEYS.IP_SETTINGS, SAMPLE_IP_SETTINGS);
-      setItem(KEYS.CCTV, SAMPLE_CCTV_CONFIGS);
-      setItem(KEYS.CCTV_HANDOVER, SAMPLE_CCTV_HANDOVER);
-      setItem(KEYS.RECORDER, SAMPLE_RECORDER_CONFIGS);
-      setItem(KEYS.ACCESS_CONTROL, SAMPLE_ACCESS_CONTROL_CONFIGS);
-      setItem(KEYS.ACCESS_CONTROL_HANDOVER, SAMPLE_ACCESS_CONTROL_HANDOVER);
-      setItem(KEYS.FIRE_ALARM, SAMPLE_FIRE_ALARM_CONFIGS);
-      setItem(KEYS.FIRE_ALARM_HANDOVER, SAMPLE_FIRE_ALARM_HANDOVER);
-      setItem(KEYS.NETWORK_SWITCH, SAMPLE_NETWORK_SWITCHES);
-      setItem(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER);
-      setItem(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS);
-      setItem(KEYS.ACCESS_POINT_HANDOVER, SAMPLE_ACCESS_POINT_HANDOVER);
-      setItem(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS);
-      setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, SAMPLE_PUBLIC_ADDRESS_HANDOVER);
-      setItem(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS);
-      setItem(KEYS.CONFERENCE_HANDOVER, SAMPLE_CONFERENCE_HANDOVER);
-      setItem(KEYS.SERIAL_NUMBERS, SAMPLE_SERIAL_NUMBERS);
-      setItem(KEYS.PROJECT_DOCUMENTS, SAMPLE_PROJECT_DOCUMENTS);
-      setItem(KEYS.ACTIVE_PROJECT_ID, SAMPLE_PROJECTS[0].id);
+    if (!hasStoredKey(KEYS.PROJECTS)) {
+      setItem(KEYS.PROJECTS, SAMPLE_PROJECTS, { silent: true });
+      setItem(KEYS.EQUIPMENT, SAMPLE_EQUIPMENT, { silent: true });
+      setItem(KEYS.VLAN, SAMPLE_VLAN_IP_RANGES, { silent: true });
+      setItem(KEYS.IP_SETTINGS, SAMPLE_IP_SETTINGS, { silent: true });
+      setItem(KEYS.CCTV, SAMPLE_CCTV_CONFIGS, { silent: true });
+      setItem(KEYS.CCTV_HANDOVER, SAMPLE_CCTV_HANDOVER, { silent: true });
+      setItem(KEYS.RECORDER, SAMPLE_RECORDER_CONFIGS, { silent: true });
+      setItem(KEYS.ACCESS_CONTROL, SAMPLE_ACCESS_CONTROL_CONFIGS, { silent: true });
+      setItem(KEYS.ACCESS_CONTROL_HANDOVER, SAMPLE_ACCESS_CONTROL_HANDOVER, { silent: true });
+      setItem(KEYS.FIRE_ALARM, SAMPLE_FIRE_ALARM_CONFIGS, { silent: true });
+      setItem(KEYS.FIRE_ALARM_HANDOVER, SAMPLE_FIRE_ALARM_HANDOVER, { silent: true });
+      setItem(KEYS.NETWORK_SWITCH, SAMPLE_NETWORK_SWITCHES, { silent: true });
+      setItem(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER, { silent: true });
+      setItem(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS, { silent: true });
+      setItem(KEYS.ACCESS_POINT_HANDOVER, SAMPLE_ACCESS_POINT_HANDOVER, { silent: true });
+      setItem(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS, { silent: true });
+      setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, SAMPLE_PUBLIC_ADDRESS_HANDOVER, { silent: true });
+      setItem(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS, { silent: true });
+      setItem(KEYS.CONFERENCE_HANDOVER, SAMPLE_CONFERENCE_HANDOVER, { silent: true });
+      setItem(KEYS.SERIAL_NUMBERS, SAMPLE_SERIAL_NUMBERS, { silent: true });
+      setItem(KEYS.PROJECT_DOCUMENTS, SAMPLE_PROJECT_DOCUMENTS, { silent: true });
+      this.setActiveProjectId(SAMPLE_PROJECTS[0].id);
     } else {
-      if (!localStorage.getItem(KEYS.SERIAL_NUMBERS)) {
-        setItem(KEYS.SERIAL_NUMBERS, SAMPLE_SERIAL_NUMBERS);
+      if (!hasStoredKey(KEYS.SERIAL_NUMBERS)) {
+        setItem(KEYS.SERIAL_NUMBERS, SAMPLE_SERIAL_NUMBERS, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.CCTV_HANDOVER)) {
-        setItem(KEYS.CCTV_HANDOVER, SAMPLE_CCTV_HANDOVER);
+      if (!hasStoredKey(KEYS.CCTV_HANDOVER)) {
+        setItem(KEYS.CCTV_HANDOVER, SAMPLE_CCTV_HANDOVER, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.ACCESS_CONTROL_HANDOVER)) {
-        setItem(KEYS.ACCESS_CONTROL_HANDOVER, SAMPLE_ACCESS_CONTROL_HANDOVER);
+      if (!hasStoredKey(KEYS.ACCESS_CONTROL_HANDOVER)) {
+        setItem(KEYS.ACCESS_CONTROL_HANDOVER, SAMPLE_ACCESS_CONTROL_HANDOVER, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.FIRE_ALARM_HANDOVER)) {
-        setItem(KEYS.FIRE_ALARM_HANDOVER, SAMPLE_FIRE_ALARM_HANDOVER);
+      if (!hasStoredKey(KEYS.FIRE_ALARM_HANDOVER)) {
+        setItem(KEYS.FIRE_ALARM_HANDOVER, SAMPLE_FIRE_ALARM_HANDOVER, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.NETWORK_HANDOVER)) {
-        setItem(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER);
+      if (!hasStoredKey(KEYS.NETWORK_HANDOVER)) {
+        setItem(KEYS.NETWORK_HANDOVER, SAMPLE_NETWORK_HANDOVER, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.ACCESS_POINT)) {
-        setItem(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS);
+      if (!hasStoredKey(KEYS.ACCESS_POINT)) {
+        setItem(KEYS.ACCESS_POINT, SAMPLE_ACCESS_POINTS, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.ACCESS_POINT_HANDOVER)) {
-        setItem(KEYS.ACCESS_POINT_HANDOVER, SAMPLE_ACCESS_POINT_HANDOVER);
+      if (!hasStoredKey(KEYS.ACCESS_POINT_HANDOVER)) {
+        setItem(KEYS.ACCESS_POINT_HANDOVER, SAMPLE_ACCESS_POINT_HANDOVER, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.PUBLIC_ADDRESS)) {
-        setItem(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS);
+      if (!hasStoredKey(KEYS.PUBLIC_ADDRESS)) {
+        setItem(KEYS.PUBLIC_ADDRESS, SAMPLE_PUBLIC_ADDRESS_CONFIGS, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.PUBLIC_ADDRESS_HANDOVER)) {
-        setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, SAMPLE_PUBLIC_ADDRESS_HANDOVER);
+      if (!hasStoredKey(KEYS.PUBLIC_ADDRESS_HANDOVER)) {
+        setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, SAMPLE_PUBLIC_ADDRESS_HANDOVER, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.CONFERENCE)) {
-        setItem(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS);
+      if (!hasStoredKey(KEYS.CONFERENCE)) {
+        setItem(KEYS.CONFERENCE, SAMPLE_CONFERENCE_CONFIGS, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.CONFERENCE_HANDOVER)) {
-        setItem(KEYS.CONFERENCE_HANDOVER, SAMPLE_CONFERENCE_HANDOVER);
+      if (!hasStoredKey(KEYS.CONFERENCE_HANDOVER)) {
+        setItem(KEYS.CONFERENCE_HANDOVER, SAMPLE_CONFERENCE_HANDOVER, { silent: true });
       }
-      if (!localStorage.getItem(KEYS.PROJECT_DOCUMENTS)) {
-        setItem(KEYS.PROJECT_DOCUMENTS, SAMPLE_PROJECT_DOCUMENTS);
+      if (!hasStoredKey(KEYS.PROJECT_DOCUMENTS)) {
+        setItem(KEYS.PROJECT_DOCUMENTS, SAMPLE_PROJECT_DOCUMENTS, { silent: true });
       }
     }
   },
@@ -364,7 +621,15 @@ export const StorageService = {
 
   getActiveProjectId(): string {
     const projects = this.getProjects();
-    const savedId = localStorage.getItem(KEYS.ACTIVE_PROJECT_ID);
+    const cached = memoryCache.get(KEYS.ACTIVE_PROJECT_ID);
+    let savedId = typeof cached === 'string' ? cached : '';
+    if (!savedId) {
+      try {
+        savedId = (localStorage.getItem(KEYS.ACTIVE_PROJECT_ID) || '').replace(/^"+|"+$/g, '');
+      } catch {
+        savedId = '';
+      }
+    }
     if (savedId && projects.some((p) => p.id === savedId)) {
       return savedId;
     }
@@ -372,7 +637,13 @@ export const StorageService = {
   },
 
   setActiveProjectId(id: string) {
-    localStorage.setItem(KEYS.ACTIVE_PROJECT_ID, id);
+    memoryCache.set(KEYS.ACTIVE_PROJECT_ID, id);
+    idbPutEntry(KEYS.ACTIVE_PROJECT_ID, id).catch(() => {});
+    try {
+      localStorage.setItem(KEYS.ACTIVE_PROJECT_ID, id);
+    } catch {
+      // ignore localStorage errors
+    }
   },
 
   saveProject(project: Project): Project {
@@ -501,11 +772,11 @@ export const StorageService = {
     const all = raw.map((item) => {
       const sampleMatch = SAMPLE_EQUIPMENT.find((s) => s.id === item.id);
       let newItem = { ...item };
-      if (!newItem.beforeImage && sampleMatch?.beforeImage) {
+      if (newItem.beforeImage === undefined && sampleMatch?.beforeImage) {
         newItem.beforeImage = sampleMatch.beforeImage;
         updated = true;
       }
-      if (!newItem.afterImage && sampleMatch?.afterImage) {
+      if (newItem.afterImage === undefined && sampleMatch?.afterImage) {
         newItem.afterImage = sampleMatch.afterImage;
         updated = true;
       }
@@ -520,7 +791,7 @@ export const StorageService = {
       return newItem;
     });
     if (updated) {
-      setItem(KEYS.EQUIPMENT, all);
+      setItem(KEYS.EQUIPMENT, all, { silent: true });
     }
     return projectId ? all.filter((item) => item.projectId === projectId) : all;
   },
@@ -722,6 +993,24 @@ export const StorageService = {
         console.error('Background Firestore equipment sync error:', err)
       );
     }
+  },
+  // Merge equipment pulled from Firebase without wiping locally saved photos
+  mergeEquipmentFromCloud(cloudItem: Equipment) {
+    const all = this.getEquipment();
+    const index = all.findIndex((i) => i.id === cloudItem.id);
+    if (index >= 0) {
+      const existing = all[index];
+      all[index] = {
+        ...existing,
+        ...cloudItem,
+        beforeImage: cloudItem.beforeImage || existing.beforeImage || '',
+        afterImage: cloudItem.afterImage || existing.afterImage || '',
+      };
+    } else {
+      const projectCount = all.filter((i) => i.projectId === cloudItem.projectId).length;
+      all.push({ ...cloudItem, sortOrder: cloudItem.sortOrder ?? projectCount });
+    }
+    setItem(KEYS.EQUIPMENT, all);
   },
   insertEquipmentAt(projectId: string, item: Equipment, targetIndex: number) {
     const all = this.getEquipment();
@@ -1667,6 +1956,7 @@ export const StorageService = {
       publicAddressHandovers: this.getPublicAddressHandovers(),
       conferences: this.getConferences(),
       conferenceHandovers: this.getConferenceHandovers(),
+      serialNumbers: this.getSerialNumbers(),
       projectDocuments: this.getProjectDocuments(),
       equipmentCatalog: this.getEquipmentCatalog(),
       personnelCatalog: this.getPersonnelCatalog(),
@@ -1698,6 +1988,7 @@ export const StorageService = {
       if (data.publicAddressHandovers) setItem(KEYS.PUBLIC_ADDRESS_HANDOVER, data.publicAddressHandovers);
       if (data.conferences) setItem(KEYS.CONFERENCE, data.conferences);
       if (data.conferenceHandovers) setItem(KEYS.CONFERENCE_HANDOVER, data.conferenceHandovers);
+      if (data.serialNumbers) setItem(KEYS.SERIAL_NUMBERS, data.serialNumbers);
       if (data.projectDocuments) setItem(KEYS.PROJECT_DOCUMENTS, data.projectDocuments);
       if (data.equipmentCatalog) setItem(KEYS.EQUIPMENT_CATALOG, data.equipmentCatalog);
       if (data.personnelCatalog) setItem(KEYS.PERSONNEL_CATALOG, data.personnelCatalog);
