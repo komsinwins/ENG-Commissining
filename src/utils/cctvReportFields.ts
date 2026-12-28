@@ -39,7 +39,7 @@ export const CCTV_REPORT_FIELD_OPTIONS: CctvReportFieldOption[] = [
   { key: 'firmware', label: 'Firmware', group: 'table' },
   { key: 'ports', label: 'HTTP / RTSP Port', group: 'table' },
   { key: 'resolution', label: 'ความละเอียด', group: 'table' },
-  { key: 'nvr', label: 'NVR / Channel', group: 'table' },
+  { key: 'nvr', label: 'ชื่อ NVR เชื่อมต่อ / CH', group: 'table' },
   { key: 'credentials', label: 'Username / Password', group: 'table' },
   { key: 'status', label: 'สถานะ', group: 'table' },
   { key: 'notes', label: 'หมายเหตุ', group: 'table' },
@@ -60,7 +60,7 @@ export const DEFAULT_CCTV_REPORT_FIELDS: CctvReportFields = {
   firmware: true,
   ports: false,
   resolution: true,
-  nvr: false,
+  nvr: true,
   credentials: true,
   status: true,
   notes: false,
@@ -89,7 +89,7 @@ export const ALL_CCTV_REPORT_FIELDS: CctvReportFields = {
   viewAngleImage: true,
 };
 
-const STORAGE_KEY = 'commissioning_cctv_report_fields_v2';
+const STORAGE_KEY = 'commissioning_cctv_report_fields_v3';
 
 export function loadCctvReportFields(): CctvReportFields {
   try {

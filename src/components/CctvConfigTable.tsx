@@ -167,6 +167,13 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     return equipmentList ?? StorageService.getEquipment(projectId);
   }, [equipmentList, projectId]);
 
+  const projectRecorderNames = useMemo(() => {
+    const names = StorageService.getRecorders(projectId)
+      .map((r) => (r.recorderName || '').trim())
+      .filter(Boolean);
+    return Array.from(new Set(names));
+  }, [projectId, isModalOpen, isBatchAddOpen]);
+
   const baseSelectableEquipments = useMemo(() => {
     if (equipmentFilterMode === 'ALL') return projectEquipments;
     const cctvOnly = projectEquipments.filter((eq) => {
@@ -1043,9 +1050,15 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     }
     if (reportFields.nvr) {
       cols.push({
-        header: 'NVR / Channel',
-        accessor: (item) => `${item.nvrName || '-'} (CH${item.nvrChannel})`,
-        className: 'font-semibold whitespace-nowrap',
+        header: 'ชื่อ NVR เชื่อมต่อ',
+        accessor: (item) => (
+          <div className="leading-tight whitespace-nowrap">
+            <div className="font-semibold text-slate-900">{item.nvrName || '-'}</div>
+            <div className="font-mono text-[88%] text-blue-800 mt-0.5 tabular-nums">
+              CH {item.nvrChannel}
+            </div>
+          </div>
+        ),
       });
     }
     if (reportFields.credentials) {
@@ -1377,7 +1390,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                 <th className="py-3 px-3 whitespace-nowrap">MAC Address</th>
                 <th className="py-3 px-3 whitespace-nowrap">Firmware</th>
                 <th className="py-3 px-3">ความละเอียด</th>
-                <th className="py-3 px-3 whitespace-nowrap">NVR / Channel</th>
+                <th className="py-3 px-3 whitespace-nowrap">ชื่อ NVR เชื่อมต่อ / CH</th>
                 <th className="py-3 px-3 whitespace-nowrap">Login / Password</th>
                 <th className="py-3 px-3 text-center whitespace-nowrap">ภาพจุดติดตั้ง / มุมภาพ</th>
                 <th className="py-3 px-3 whitespace-nowrap">สถานะ</th>
@@ -2159,11 +2172,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                เชื่อมต่อ NVR เครื่องไหน
+                ชื่อ NVR ที่เชื่อมต่อ
               </label>
               <input
                 type="text"
-                placeholder="เช่น NVR-MAIN-SERVER"
+                list="cctv-nvr-name-options"
+                placeholder="เลือกหรือพิมพ์ชื่อ NVR เช่น NVR-MAIN-SERVER"
                 value={form.nvrName || ''}
                 onChange={(e) => setForm({ ...form, nvrName: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
@@ -2772,9 +2786,11 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">ชื่อเครื่อง NVR</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">ชื่อ NVR ที่เชื่อมต่อ</label>
                 <input
                   type="text"
+                  list="cctv-nvr-name-options"
+                  placeholder="เลือกหรือพิมพ์ชื่อ NVR"
                   value={batchNvrName}
                   onChange={(e) => setBatchNvrName(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
@@ -3106,6 +3122,11 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
           </div>
         )}
       </TablePdfExportModal>
+      <datalist id="cctv-nvr-name-options">
+        {projectRecorderNames.map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
     </div>
   );
 };

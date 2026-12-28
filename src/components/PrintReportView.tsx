@@ -1578,7 +1578,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                           <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ความละเอียด</th>
                         )}
                         {cctvReportFields.nvr && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>NVR / CH</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ชื่อ NVR เชื่อมต่อ</th>
                         )}
                         {cctvReportFields.credentials && (
                           <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Username / Password</th>
@@ -1695,8 +1695,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             <td className={`${cctvCellPad} border-r border-slate-200 whitespace-nowrap`}>{c.resolution}</td>
                           )}
                           {cctvReportFields.nvr && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 whitespace-nowrap`}>
-                              {c.nvrName} (CH{c.nvrChannel})
+                            <td className={`${cctvCellPad} border-r border-slate-200 leading-tight whitespace-nowrap`}>
+                              <div className="font-semibold text-slate-900">{c.nvrName || '-'}</div>
+                              <div className="font-mono text-[88%] text-blue-800 mt-0.5 tabular-nums">
+                                CH {c.nvrChannel}
+                              </div>
                             </td>
                           )}
                           {cctvReportFields.credentials && (
