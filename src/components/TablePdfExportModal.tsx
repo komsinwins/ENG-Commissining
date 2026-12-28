@@ -278,51 +278,69 @@ export function TablePdfExportModal<T extends { id?: string }>({
 
             {/* Table Document & Custom Children (Scalable Images Wrapper) */}
             <div className="rpt-modal-content">
-              <div className="overflow-x-auto mb-6">
-                <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
-                  <thead>
-                    <tr className="bg-slate-800 text-slate-100 font-bold border-b border-slate-300 print:bg-slate-200 print:text-slate-900">
-                      <th className="p-2 border-r border-slate-300 text-center w-10">#</th>
-                      {columns.map((col, i) => (
-                        <th
-                          key={i}
-                          className={`p-2 border-r border-slate-300 ${col.headerClassName || ''}`}
-                        >
-                          {col.header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-slate-800">
-                    {data.length === 0 ? (
-                      <tr>
-                        <td colSpan={columns.length + 1} className="p-6 text-center text-slate-400">
-                          ไม่พบข้อมูลตารางสำหรับพิมพ์รายงาน
-                        </td>
-                      </tr>
-                    ) : (
-                      data.map((item, rowIdx) => (
-                        <tr
-                          key={item.id || rowIdx}
-                          className={rowIdx % 2 === 1 ? 'bg-slate-50/70 print:bg-slate-50' : 'bg-white'}
-                        >
-                          <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-slate-500 text-[10px]">
-                            {rowIdx + 1}
-                          </td>
-                          {columns.map((col, colIdx) => (
-                            <td
-                              key={colIdx}
-                              className={`p-2 border-r border-slate-200 ${col.className || ''}`}
+              {(() => {
+                const isDense = columns.length >= 10;
+                const isMedium = columns.length >= 7;
+                const tableTextClass = isDense
+                  ? 'text-[9.5px] leading-[1.35]'
+                  : isMedium
+                  ? 'text-[10px] leading-[1.35]'
+                  : 'text-[11px] leading-[1.4]';
+                const cellPad = isDense
+                  ? 'px-1.5 py-1.5'
+                  : isMedium
+                  ? 'px-2 py-1.5'
+                  : 'px-2.5 py-2';
+                return (
+                  <div className="overflow-x-auto mb-6">
+                    <table className={`w-full text-left border-collapse border border-slate-300 ${tableTextClass}`}>
+                      <thead>
+                        <tr className="bg-slate-800 text-slate-100 font-bold border-b border-slate-300 align-middle leading-snug print:bg-slate-200 print:text-slate-900">
+                          <th className={`${cellPad} border-r border-slate-300 text-center ${isDense ? 'w-7' : 'w-10'}`}>#</th>
+                          {columns.map((col, i) => (
+                            <th
+                              key={i}
+                              className={`${cellPad} border-r border-slate-300 ${col.headerClassName || ''}`}
                             >
-                              {col.accessor(item)}
-                            </td>
+                              {col.header}
+                            </th>
                           ))}
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 text-slate-800">
+                        {data.length === 0 ? (
+                          <tr>
+                            <td colSpan={columns.length + 1} className="p-6 text-center text-slate-400">
+                              ไม่พบข้อมูลตารางสำหรับพิมพ์รายงาน
+                            </td>
+                          </tr>
+                        ) : (
+                          data.map((item, rowIdx) => (
+                            <tr
+                              key={item.id || rowIdx}
+                              className={`align-top break-inside-avoid ${
+                                rowIdx % 2 === 1 ? 'bg-slate-50/70 print:bg-slate-50' : 'bg-white'
+                              }`}
+                            >
+                              <td className={`${cellPad} border-r border-slate-200 text-center font-mono font-bold text-slate-500 text-[90%]`}>
+                                {rowIdx + 1}
+                              </td>
+                              {columns.map((col, colIdx) => (
+                                <td
+                                  key={colIdx}
+                                  className={`${cellPad} border-r border-slate-200 ${col.className || ''}`}
+                                >
+                                  {col.accessor(item)}
+                                </td>
+                              ))}
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
 
               {/* Additional Custom Children (e.g. Second Table) */}
               {children}

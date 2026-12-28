@@ -1486,9 +1486,23 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 4: CCTV Cameras */}
         {selectedTables.cctv && (() => {
-          const showCctvTable = CCTV_REPORT_FIELD_OPTIONS.some(
+          const activeTableFields = CCTV_REPORT_FIELD_OPTIONS.filter(
             (opt) => opt.group === 'table' && cctvReportFields[opt.key]
           );
+          const showCctvTable = activeTableFields.length > 0;
+          const activeColCount = activeTableFields.length;
+          const cctvTableTextClass =
+            activeColCount >= 11
+              ? 'text-[9.5px] leading-[1.35]'
+              : activeColCount >= 8
+              ? 'text-[10px] leading-[1.35]'
+              : 'text-[11px] leading-[1.4]';
+          const cctvCellPad =
+            activeColCount >= 11
+              ? 'px-1.5 py-1.5'
+              : activeColCount >= 8
+              ? 'px-2 py-1.5'
+              : 'px-2.5 py-2';
           const showInstallPhoto = cctvReportFields.installationImage;
           const showViewPhoto = cctvReportFields.viewAngleImage;
           const showAnyCctvPhoto = showInstallPhoto || showViewPhoto;
@@ -1508,133 +1522,148 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
               {showCctvTable && (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+                  <table className={`w-full text-left border-collapse border border-slate-300 ${cctvTableTextClass}`}>
                     <thead>
-                      <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
+                      <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300 align-middle leading-snug">
                         {cctvReportFields.cameraId && (
-                          <th className="p-2 border-r border-slate-300">ชื่อกล้อง</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ชื่อกล้อง</th>
                         )}
                         {cctvReportFields.brand && (
-                          <th className="p-2 border-r border-slate-300">ยี่ห้อ</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ยี่ห้อ</th>
                         )}
                         {cctvReportFields.model && (
-                          <th className="p-2 border-r border-slate-300">รุ่น</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>รุ่น</th>
                         )}
                         {cctvReportFields.serialNumber && (
-                          <th className="p-2 border-r border-slate-300">ซีเรียลนัมเบอร์</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ซีเรียลนัมเบอร์</th>
                         )}
                         {cctvReportFields.location && (
-                          <th className="p-2 border-r border-slate-300">จุดติดตั้ง</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>จุดติดตั้ง</th>
                         )}
                         {cctvReportFields.ipAddress && (
-                          <th className="p-2 border-r border-slate-300">IP Address</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>IP Address</th>
                         )}
                         {cctvReportFields.subnetMask && (
-                          <th className="p-2 border-r border-slate-300">Subnet Mask</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Subnet Mask</th>
                         )}
                         {cctvReportFields.gateway && (
-                          <th className="p-2 border-r border-slate-300">Gateway</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Gateway</th>
                         )}
                         {cctvReportFields.macAddress && (
-                          <th className="p-2 border-r border-slate-300">MAC Address</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>MAC Address</th>
                         )}
                         {cctvReportFields.firmware && (
-                          <th className="p-2 border-r border-slate-300">Firmware</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Firmware</th>
                         )}
                         {cctvReportFields.ports && (
-                          <th className="p-2 border-r border-slate-300">Port (HTTP/RTSP)</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Port (HTTP/RTSP)</th>
                         )}
                         {cctvReportFields.resolution && (
-                          <th className="p-2 border-r border-slate-300">ความละเอียด</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ความละเอียด</th>
                         )}
                         {cctvReportFields.nvr && (
-                          <th className="p-2 border-r border-slate-300">NVR / Channel</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>NVR / CH</th>
                         )}
                         {cctvReportFields.credentials && (
-                          <th className="p-2 border-r border-slate-300">Username / Password</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>Username / Password</th>
                         )}
                         {cctvReportFields.status && (
-                          <th className="p-2 border-r border-slate-300">ผลการทดสอบ</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap text-center`}>ผลทดสอบ</th>
                         )}
                         {cctvReportFields.notes && (
-                          <th className="p-2">หมายเหตุ</th>
+                          <th className={`${cctvCellPad}`}>หมายเหตุ</th>
                         )}
                       </tr>
                     </thead>
                     <tbody>
-                      {cctvList.map((c) => (
-                        <tr key={c.id} className="border-b border-slate-200">
+                      {cctvList.map((c, idx) => (
+                        <tr
+                          key={c.id}
+                          className={`border-b border-slate-200 align-top break-inside-avoid ${
+                            idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'
+                          }`}
+                        >
                           {cctvReportFields.cameraId && (
-                            <td className="p-2 border-r border-slate-200 font-bold">
-                              {c.cameraId} ({c.cameraType})
+                            <td className={`${cctvCellPad} border-r border-slate-200`}>
+                              <div className="font-bold text-slate-900 whitespace-nowrap">{c.cameraId}</div>
+                              <div className="text-[88%] text-slate-500 leading-tight mt-0.5">{c.cameraType}</div>
                             </td>
                           )}
                           {cctvReportFields.brand && (
-                            <td className="p-2 border-r border-slate-200">{c.brand || '-'}</td>
+                            <td className={`${cctvCellPad} border-r border-slate-200 whitespace-nowrap`}>{c.brand || '-'}</td>
                           )}
                           {cctvReportFields.model && (
-                            <td className="p-2 border-r border-slate-200 font-mono">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap`}>
                               {c.model || '-'}
                             </td>
                           )}
                           {cctvReportFields.serialNumber && (
-                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
                               {c.serialNumber || '-'}
                             </td>
                           )}
                           {cctvReportFields.location && (
-                            <td className="p-2 border-r border-slate-200">{c.location}</td>
+                            <td className={`${cctvCellPad} border-r border-slate-200 leading-snug`}>{c.location || '-'}</td>
                           )}
                           {cctvReportFields.ipAddress && (
-                            <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-900 whitespace-nowrap">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono font-bold text-blue-900 whitespace-nowrap tabular-nums`}>
                               {c.ipAddress}
                             </td>
                           )}
                           {cctvReportFields.subnetMask && (
-                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
                               {c.subnetMask || '-'}
                             </td>
                           )}
                           {cctvReportFields.gateway && (
-                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
                               {c.gateway || '-'}
                             </td>
                           )}
                           {cctvReportFields.macAddress && (
-                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
                               {c.macAddress || '-'}
                             </td>
                           )}
                           {cctvReportFields.firmware && (
-                            <td className="p-2 border-r border-slate-200 font-mono">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap`}>
                               {c.firmware || '-'}
                             </td>
                           )}
                           {cctvReportFields.ports && (
-                            <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap tabular-nums`}>
                               {c.httpPort} / {c.rtspPort}
                             </td>
                           )}
                           {cctvReportFields.resolution && (
-                            <td className="p-2 border-r border-slate-200">{c.resolution}</td>
+                            <td className={`${cctvCellPad} border-r border-slate-200 whitespace-nowrap`}>{c.resolution}</td>
                           )}
                           {cctvReportFields.nvr && (
-                            <td className="p-2 border-r border-slate-200 whitespace-nowrap">
+                            <td className={`${cctvCellPad} border-r border-slate-200 whitespace-nowrap`}>
                               {c.nvrName} (CH{c.nvrChannel})
                             </td>
                           )}
                           {cctvReportFields.credentials && (
-                            <td className="p-2 border-r border-slate-200 font-mono text-[10px]">
-                              {c.username} / {c.password}
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono leading-tight whitespace-nowrap`}>
+                              <div className="space-y-0.5">
+                                <div className="text-slate-900">
+                                  <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">U:</span>
+                                  {c.username || '-'}
+                                </div>
+                                <div className="text-slate-700">
+                                  <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">P:</span>
+                                  {c.password || '-'}
+                                </div>
+                              </div>
                             </td>
                           )}
                           {cctvReportFields.status && (
-                            <td className="p-2 border-r border-slate-200 font-bold">
+                            <td className={`${cctvCellPad} border-r border-slate-200 font-bold text-center whitespace-nowrap`}>
                               {c.commissionStatus}
                             </td>
                           )}
                           {cctvReportFields.notes && (
-                            <td className="p-2">{c.notes || '-'}</td>
+                            <td className={`${cctvCellPad} leading-snug`}>{c.notes || '-'}</td>
                           )}
                         </tr>
                       ))}

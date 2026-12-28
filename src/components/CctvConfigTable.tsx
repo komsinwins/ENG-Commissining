@@ -910,8 +910,8 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         header: 'ชื่อกล้อง / ประเภทกล้อง',
         accessor: (item) => (
           <div>
-            <div className="font-mono font-bold text-slate-900">{item.cameraId}</div>
-            <div className="text-[10px] text-slate-500">{item.cameraType}</div>
+            <div className="font-mono font-bold text-slate-900 whitespace-nowrap">{item.cameraId}</div>
+            <div className="text-[88%] text-slate-500 leading-tight mt-0.5">{item.cameraType}</div>
           </div>
         ),
       });
@@ -1001,8 +1001,19 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     if (reportFields.credentials) {
       cols.push({
         header: 'Username / Password',
-        accessor: (item) => `${item.username} / ${item.password}`,
-        className: 'font-mono text-[10px]',
+        accessor: (item) => (
+          <div className="space-y-0.5 leading-tight whitespace-nowrap">
+            <div className="text-slate-900">
+              <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">U:</span>
+              {item.username || '-'}
+            </div>
+            <div className="text-slate-700">
+              <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">P:</span>
+              {item.password || '-'}
+            </div>
+          </div>
+        ),
+        className: 'font-mono',
       });
     }
     if (reportFields.status) {

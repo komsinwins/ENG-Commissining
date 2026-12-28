@@ -61,7 +61,7 @@ export const DEFAULT_CCTV_REPORT_FIELDS: CctvReportFields = {
   ports: false,
   resolution: true,
   nvr: false,
-  credentials: false,
+  credentials: true,
   status: true,
   notes: false,
   installationImage: true,
@@ -89,7 +89,7 @@ export const ALL_CCTV_REPORT_FIELDS: CctvReportFields = {
   viewAngleImage: true,
 };
 
-const STORAGE_KEY = 'commissioning_cctv_report_fields_v1';
+const STORAGE_KEY = 'commissioning_cctv_report_fields_v2';
 
 export function loadCctvReportFields(): CctvReportFields {
   try {
