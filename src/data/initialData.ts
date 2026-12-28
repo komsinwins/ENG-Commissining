@@ -540,7 +540,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-101',
         channelNo: 1,
-        channelName: 'CAM-01 โถงทางเข้าหลัก (Main Lobby)',
+        channelName: 'CAM-01',
         cameraIp: '192.168.20.101',
         protocol: 'Hikvision',
         signalPort: '8000',
@@ -555,7 +555,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-102',
         channelNo: 2,
-        channelName: 'CAM-02 ลานจอดรถชั้น P1 (Parking Entrance)',
+        channelName: 'CAM-02',
         cameraIp: '192.168.20.102',
         protocol: 'Hikvision',
         signalPort: '8000',
@@ -570,7 +570,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-103',
         channelNo: 3,
-        channelName: 'CAM-03 ทางเดินลิฟต์โดยสาร ชั้น 1',
+        channelName: 'CAM-03',
         cameraIp: '192.168.20.103',
         protocol: 'ONVIF',
         signalPort: '80',
@@ -585,7 +585,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-104',
         channelNo: 4,
-        channelName: 'CAM-04 ลานจอดรถโซน VIP ชั้น P2',
+        channelName: 'CAM-04',
         cameraIp: '192.168.20.104',
         protocol: 'ONVIF',
         signalPort: '80',
@@ -600,7 +600,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-105',
         channelNo: 5,
-        channelName: 'CAM-05 ประตูหนีไฟทิศตะวันออก ชั้น 2',
+        channelName: 'CAM-05',
         cameraIp: '192.168.20.105',
         protocol: 'RTSP',
         signalPort: '554',
@@ -615,7 +615,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-106',
         channelNo: 6,
-        channelName: 'CAM-06 กล้อง PTZ ภายนอกอาคาร ทิศเหนือ',
+        channelName: 'CAM-06',
         cameraIp: '192.168.20.106',
         protocol: 'Hikvision',
         signalPort: '8000',
@@ -654,7 +654,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-201',
         channelNo: 1,
-        channelName: 'CAM-11 ห้องเซิร์ฟเวอร์ชั้น 2 (Server Room)',
+        channelName: 'CAM-11',
         cameraIp: '192.168.20.111',
         protocol: 'Dahua',
         signalPort: '37777',
@@ -669,7 +669,7 @@ export const SAMPLE_RECORDER_CONFIGS: RecorderConfig[] = [
       {
         id: 'ch-202',
         channelNo: 2,
-        channelName: 'CAM-12 ห้องควบคุมไฟฟ้า MDB',
+        channelName: 'CAM-12',
         cameraIp: '192.168.20.112',
         protocol: 'ONVIF',
         signalPort: '80',

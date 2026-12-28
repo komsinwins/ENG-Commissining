@@ -83,6 +83,18 @@ export function saveRecorderSignalPorts(list: string[]): void {
   }
 }
 
+export function getCameraOnlyName(channelName?: string): string {
+  const raw = (channelName || '').trim();
+  if (!raw) return '-';
+  if (raw.includes(' - ')) {
+    const head = raw.split(' - ')[0].trim();
+    if (head) return head;
+  }
+  const camCodeMatch = raw.match(/^(CAM-[A-Z0-9_-]+)\s+/i);
+  if (camCodeMatch) return camCodeMatch[1];
+  return raw;
+}
+
 export const DEFAULT_MAIN_STREAM: RecorderStreamConfig = {
   resolution: '4K (3840x2160)',
   fps: 25,

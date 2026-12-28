@@ -43,6 +43,7 @@ import {
   saveRecorderProtocols,
   loadRecorderSignalPorts,
   saveRecorderSignalPorts,
+  getCameraOnlyName,
 } from '../utils/recorderCamera';
 
 interface RecorderCameraSettingsPanelProps {
@@ -328,7 +329,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.channelName.trim()) {
-      setFormError('กรุณาระบุชื่อกล้อง / ตำแหน่งช่องสัญญาณ');
+      setFormError('กรุณาระบุชื่อกล้อง');
       return;
     }
 
@@ -442,7 +443,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
       map.set(chNo, {
         id: existing?.id || `ch-${Date.now()}-${idx}`,
         channelNo: chNo,
-        channelName: `${cam.cameraId} - ${cam.location}`,
+        channelName: cam.cameraId,
         cameraIp: cam.ipAddress,
         protocol: existing?.protocol || 'ONVIF',
         signalPort: existing?.signalPort || (cam.httpPort ? String(cam.httpPort) : '80'),
@@ -542,7 +543,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
     const headers = [
       'เครื่องบันทึก',
       'ช่องสัญญาณ',
-      'ชื่อกล้อง / ตำแหน่ง',
+      'ชื่อกล้อง',
       'IP Address กล้อง',
       'Protocol ที่บันทึก',
       'Port สัญญาณ',
@@ -567,7 +568,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
       return [
         recorder.recorderName,
         formatChannelCode(ch.channelNo),
-        ch.channelName,
+        getCameraOnlyName(ch.channelName),
         ch.cameraIp || '-',
         ch.protocol || '-',
         ch.signalPort || '-',
@@ -878,9 +879,15 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                 </th>
                 <th
                   rowSpan={2}
-                  className="py-2.5 px-3 border-r border-slate-700 min-w-[200px] align-middle"
+                  className="py-2.5 px-3 border-r border-slate-700 min-w-[130px] whitespace-nowrap align-middle"
                 >
-                  ชื่อกล้อง / ตำแหน่ง · IP
+                  ชื่อกล้อง
+                </th>
+                <th
+                  rowSpan={2}
+                  className="py-2.5 px-3 border-r border-slate-700 whitespace-nowrap align-middle"
+                >
+                  IP Address
                 </th>
                 <th
                   rowSpan={2}
@@ -951,7 +958,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredChannels.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-10 px-4 text-center text-slate-400">
+                  <td colSpan={16} className="py-10 px-4 text-center text-slate-400">
                     <Video className="w-7 h-7 mx-auto mb-2 opacity-40" />
                     <div className="text-xs font-medium text-slate-600">
                       ยังไม่มีข้อมูลการตั้งค่ากล้องในเครื่องบันทึกนี้
@@ -991,16 +998,21 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                         {formatChannelCode(ch.channelNo)}
                       </td>
 
-                      <td className="py-2.5 px-3 border-r border-slate-100">
-                        <div className="font-semibold text-slate-900 leading-snug">
-                          {ch.channelName}
+                      <td className="py-2.5 px-3 border-r border-slate-100 whitespace-nowrap">
+                        <div className="font-semibold text-slate-900">
+                          {getCameraOnlyName(ch.channelName)}
                         </div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5 tabular-nums">
+                      </td>
+
+                      <td className="py-2.5 px-3 border-r border-slate-100 whitespace-nowrap">
+                        <div className="text-[11px] font-mono text-slate-800 tabular-nums">
                           {ch.cameraIp || '-'}
-                          {ch.recordingMode ? (
-                            <span className="font-sans text-slate-400"> · {ch.recordingMode}</span>
-                          ) : null}
                         </div>
+                        {ch.recordingMode ? (
+                          <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                            {ch.recordingMode}
+                          </div>
+                        ) : null}
                       </td>
 
                       <td className="py-2.5 px-2.5 border-r border-slate-100 text-center whitespace-nowrap">
@@ -1147,7 +1159,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             {filteredChannels.length > 0 && (
               <tfoot>
                 <tr className="bg-slate-50 border-t border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums">
-                  <td colSpan={5} className="py-2 px-3 border-r border-slate-200">
+                  <td colSpan={6} className="py-2 px-3 border-r border-slate-200">
                     สรุปรวม {filteredChannels.length} กล้อง (Main + Sub)
                   </td>
                   <td className="py-2 px-2.5 border-r border-slate-200 text-right font-mono font-semibold text-blue-800 whitespace-nowrap">
@@ -1213,12 +1225,12 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
 
             <div className="sm:col-span-3">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                ชื่อกล้อง / ตำแหน่งจุดติดตั้ง <span className="text-rose-500">*</span>
+                ชื่อกล้อง <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 required
-                placeholder="เช่น CAM-01 โถงทางเข้าหลัก (Main Lobby)"
+                placeholder="เช่น CAM-01"
                 value={form.channelName}
                 onChange={(e) => {
                   setForm({ ...form, channelName: e.target.value });
@@ -1779,13 +1791,18 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             className: 'font-mono font-bold text-blue-900 whitespace-nowrap',
           },
           {
-            header: 'ชื่อกล้อง / IP',
+            header: 'ชื่อกล้อง',
+            accessor: (ch) => getCameraOnlyName(ch.channelName),
+            className: 'font-bold text-slate-900 whitespace-nowrap',
+          },
+          {
+            header: 'IP Address',
             accessor: (ch) => (
-              <div>
-                <div className="font-bold text-slate-900">{ch.channelName}</div>
-                <div className="text-[10px] font-mono text-slate-600">
-                  {ch.cameraIp || '-'} · {ch.recordingMode || '24/7 Continuous'}
-                </div>
+              <div className="text-[10px]">
+                <div className="font-mono font-semibold text-slate-800">{ch.cameraIp || '-'}</div>
+                {ch.recordingMode ? (
+                  <div className="text-slate-500">{ch.recordingMode}</div>
+                ) : null}
               </div>
             ),
           },

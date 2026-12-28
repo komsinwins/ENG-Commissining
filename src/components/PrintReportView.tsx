@@ -62,6 +62,7 @@ import {
   formatBandwidthShort,
   formatAudioLabel,
   calculateRecorderBandwidth,
+  getCameraOnlyName,
 } from '../utils/recorderCamera';
 import {
   CCTV_REPORT_FIELD_OPTIONS,
@@ -1611,8 +1612,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                                 <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
                                   CH
                                 </th>
-                                <th rowSpan={2} className="p-1 border border-slate-300">
-                                  ชื่อกล้อง / ตำแหน่ง · IP
+                                <th rowSpan={2} className="p-1 border border-slate-300 whitespace-nowrap">
+                                  ชื่อกล้อง
+                                </th>
+                                <th rowSpan={2} className="p-1 border border-slate-300 whitespace-nowrap">
+                                  IP Address
                                 </th>
                                 <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
                                   Protocol / Port
@@ -1649,14 +1653,16 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                                     <td className="p-1 border-r border-slate-200 font-mono font-bold text-blue-900 print:text-black text-center whitespace-nowrap tabular-nums">
                                       {formatChannelCode(ch.channelNo)}
                                     </td>
-                                    <td className="p-1 border-r border-slate-200">
-                                      <div className="font-bold text-slate-900">{ch.channelName}</div>
-                                      <div className="font-mono text-slate-600">
-                                        {ch.cameraIp || '-'}
-                                        {ch.recordingMode ? (
-                                          <span className="font-sans"> · {ch.recordingMode}</span>
-                                        ) : null}
-                                      </div>
+                                    <td className="p-1 border-r border-slate-200 font-bold text-slate-900 whitespace-nowrap">
+                                      {getCameraOnlyName(ch.channelName)}
+                                    </td>
+                                    <td className="p-1 border-r border-slate-200 font-mono text-slate-700 whitespace-nowrap">
+                                      <div>{ch.cameraIp || '-'}</div>
+                                      {ch.recordingMode ? (
+                                        <div className="font-sans text-[7.5px] text-slate-500">
+                                          {ch.recordingMode}
+                                        </div>
+                                      ) : null}
                                     </td>
                                     <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">
                                       <div className="font-semibold text-slate-900">
