@@ -916,18 +916,32 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         ),
       });
     }
-    if (reportFields.brand) {
+    if (reportFields.brand || reportFields.model) {
       cols.push({
-        header: 'ยี่ห้อ',
-        accessor: (item) => item.brand || '-',
-        className: 'whitespace-nowrap',
-      });
-    }
-    if (reportFields.model) {
-      cols.push({
-        header: 'รุ่น',
-        accessor: (item) => item.model || '-',
-        className: 'font-mono whitespace-nowrap',
+        header:
+          reportFields.brand && reportFields.model
+            ? 'ยี่ห้อ / รุ่น'
+            : reportFields.brand
+            ? 'ยี่ห้อ'
+            : 'รุ่น',
+        accessor: (item) => (
+          <div className="leading-tight">
+            {reportFields.brand && (
+              <div className="font-semibold text-slate-900 whitespace-nowrap">
+                {item.brand || '-'}
+              </div>
+            )}
+            {reportFields.model && (
+              <div
+                className={`font-mono whitespace-nowrap ${
+                  reportFields.brand ? 'text-[90%] text-slate-600 mt-0.5' : 'text-slate-900'
+                }`}
+              >
+                {item.model || '-'}
+              </div>
+            )}
+          </div>
+        ),
       });
     }
     if (reportFields.serialNumber) {
@@ -941,6 +955,8 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       cols.push({
         header: 'จุดติดตั้ง',
         accessor: (item) => item.location || '-',
+        headerClassName: 'min-w-[160px] w-[20%]',
+        className: 'min-w-[160px] leading-snug break-words',
       });
     }
     if (reportFields.ipAddress) {

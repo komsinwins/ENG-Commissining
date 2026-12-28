@@ -1490,7 +1490,10 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             (opt) => opt.group === 'table' && cctvReportFields[opt.key]
           );
           const showCctvTable = activeTableFields.length > 0;
-          const activeColCount = activeTableFields.length;
+          const showBrandModelCol = cctvReportFields.brand || cctvReportFields.model;
+          const activeColCount =
+            activeTableFields.length -
+            (cctvReportFields.brand && cctvReportFields.model ? 1 : 0);
           const cctvTableTextClass =
             activeColCount >= 11
               ? 'text-[9.5px] leading-[1.35]'
@@ -1528,17 +1531,20 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                         {cctvReportFields.cameraId && (
                           <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ชื่อกล้อง</th>
                         )}
-                        {cctvReportFields.brand && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ยี่ห้อ</th>
-                        )}
-                        {cctvReportFields.model && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>รุ่น</th>
+                        {showBrandModelCol && (
+                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>
+                            {cctvReportFields.brand && cctvReportFields.model
+                              ? 'ยี่ห้อ / รุ่น'
+                              : cctvReportFields.brand
+                              ? 'ยี่ห้อ'
+                              : 'รุ่น'}
+                          </th>
                         )}
                         {cctvReportFields.serialNumber && (
                           <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>ซีเรียลนัมเบอร์</th>
                         )}
                         {cctvReportFields.location && (
-                          <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>จุดติดตั้ง</th>
+                          <th className={`${cctvCellPad} border-r border-slate-300 min-w-[160px] w-[20%]`}>จุดติดตั้ง</th>
                         )}
                         {cctvReportFields.ipAddress && (
                           <th className={`${cctvCellPad} border-r border-slate-300 whitespace-nowrap`}>IP Address</th>
@@ -1589,12 +1595,24 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               <div className="text-[88%] text-slate-500 leading-tight mt-0.5">{c.cameraType}</div>
                             </td>
                           )}
-                          {cctvReportFields.brand && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 whitespace-nowrap`}>{c.brand || '-'}</td>
-                          )}
-                          {cctvReportFields.model && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 font-mono whitespace-nowrap`}>
-                              {c.model || '-'}
+                          {showBrandModelCol && (
+                            <td className={`${cctvCellPad} border-r border-slate-200 leading-tight`}>
+                              {cctvReportFields.brand && (
+                                <div className="font-semibold text-slate-900 whitespace-nowrap">
+                                  {c.brand || '-'}
+                                </div>
+                              )}
+                              {cctvReportFields.model && (
+                                <div
+                                  className={`font-mono whitespace-nowrap ${
+                                    cctvReportFields.brand
+                                      ? 'text-[90%] text-slate-600 mt-0.5'
+                                      : 'text-slate-900'
+                                  }`}
+                                >
+                                  {c.model || '-'}
+                                </div>
+                              )}
                             </td>
                           )}
                           {cctvReportFields.serialNumber && (
@@ -1603,7 +1621,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                             </td>
                           )}
                           {cctvReportFields.location && (
-                            <td className={`${cctvCellPad} border-r border-slate-200 leading-snug`}>{c.location || '-'}</td>
+                            <td className={`${cctvCellPad} border-r border-slate-200 min-w-[160px] leading-snug break-words`}>
+                              {c.location || '-'}
+                            </td>
                           )}
                           {cctvReportFields.ipAddress && (
                             <td className={`${cctvCellPad} border-r border-slate-200 font-mono font-bold text-blue-900 whitespace-nowrap tabular-nums`}>
