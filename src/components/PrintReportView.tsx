@@ -55,6 +55,14 @@ import {
   groupItemsByLocation,
   getLocationLabel,
 } from '../utils/equipmentLocation';
+import {
+  getMainStream,
+  getSubStream,
+  formatChannelCode,
+  formatBandwidthShort,
+  formatAudioLabel,
+  calculateRecorderBandwidth,
+} from '../utils/recorderCamera';
 
 interface PrintReportViewProps {
   project: Project;
@@ -124,6 +132,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   const [isFilterOpen, setIsFilterOpen] = useState(true);
   const [selectedEquipmentLocation, setSelectedEquipmentLocation] = useState<string>('ALL');
   const [groupEquipmentByLoc, setGroupEquipmentByLoc] = useState<boolean>(false);
+  const [showRecorderCameraPhotos, setShowRecorderCameraPhotos] = useState<boolean>(true);
 
   const handlePrint = () => {
     window.print();
@@ -686,6 +695,18 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                   <span>แสดงหน้ารูปเฉพาะอุปกรณ์ที่มีภาพถ่าย ({equipmentPhotosCount})</span>
                 </label>
               )}
+
+              {selectedTables.recorders && (
+                <label className="flex items-center gap-2 cursor-pointer hover:text-white">
+                  <input
+                    type="checkbox"
+                    checked={showRecorderCameraPhotos}
+                    onChange={(e) => setShowRecorderCameraPhotos(e.target.checked)}
+                    className="rounded text-purple-500 focus:ring-purple-500"
+                  />
+                  <span>แสดงภาพจุดติดตั้งและมุมภาพกล้องของเครื่องบันทึก</span>
+                </label>
+              )}
             </div>
 
             {/* Equipment Installation Area Filter & Grouping Controls */}
@@ -1155,11 +1176,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           </div>
         )}
 
-        {/* Section 5: Recorders & Channels */}
+        {/* Section 5: Recorders, Camera Stream Settings & Photos */}
         {selectedTables.recorders && (
           <div className="mb-6">
             <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
-              {sectionCounter++}. ตารางการตั้งค่าเครื่องบันทึก NVR/DVR และรายละเอียดช่องสัญญาณ (Recorder & Channel Configuration)
+              {sectionCounter++}. ตารางการตั้งค่าเครื่องบันทึก NVR/DVR, ตั้งค่ากล้อง (Main/Sub Stream) และภาพมุมกล้อง
             </h2>
             <div className="overflow-x-auto mb-3">
               <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
@@ -1167,10 +1188,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                   <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
                     <th className="p-2 border-r border-slate-300">เครื่องบันทึก</th>
                     <th className="p-2 border-r border-slate-300">ยี่ห้อ / รุ่น</th>
+                    <th className="p-2 border-r border-slate-300">ตำแหน่งติดตั้ง</th>
                     <th className="p-2 border-r border-slate-300">IP Address</th>
                     <th className="p-2 border-r border-slate-300">ความจุช่อง (Used/Total)</th>
                     <th className="p-2 border-r border-slate-300">HDD / RAID</th>
-                    <th className="p-2 border-r border-slate-300">เป้าหมายเก็บบันทึก</th>
+                    <th className="p-2 border-r border-slate-300">เป้าหมายเก็บ</th>
                     <th className="p-2">สถานะ</th>
                   </tr>
                 </thead>
@@ -1179,10 +1201,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     <tr key={rec.id} className="border-b border-slate-200">
                       <td className="p-2 border-r border-slate-200 font-bold">{rec.recorderName}</td>
                       <td className="p-2 border-r border-slate-200">{rec.brand} {rec.model}</td>
+                      <td className="p-2 border-r border-slate-200">{rec.location || '-'}</td>
                       <td className="p-2 border-r border-slate-200 font-mono font-bold text-blue-800">{rec.ipAddress}</td>
-                      <td className="p-2 border-r border-slate-200 font-mono font-bold">{rec.usedChannels} / {rec.totalChannels} Ch</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold tabular-nums">{rec.usedChannels} / {rec.totalChannels} Ch</td>
                       <td className="p-2 border-r border-slate-200">{rec.hddInfo} ({rec.raidType})</td>
-                      <td className="p-2 border-r border-slate-200 font-mono font-bold">{rec.retentionDaysGoal} วัน</td>
+                      <td className="p-2 border-r border-slate-200 font-mono font-bold tabular-nums">{rec.retentionDaysGoal} วัน</td>
                       <td className="p-2 font-bold">{rec.commissionStatus}</td>
                     </tr>
                   ))}
@@ -1190,45 +1213,255 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               </table>
             </div>
 
-            {/* Detailed Channel Mapping for Recorders */}
+            {/* Recorder Hardware Photos (if present) */}
+            {showRecorderCameraPhotos &&
+              recorderList.some((r) => r.installationImage || r.locationImage) && (
+                <div className="space-y-2.5 mb-4">
+                  {recorderList
+                    .filter((r) => r.installationImage || r.locationImage)
+                    .map((rec) => (
+                      <div
+                        key={`rec-hw-photo-${rec.id}`}
+                        className="border border-slate-300 rounded-md p-2.5 bg-white break-inside-avoid"
+                      >
+                        <div className="text-[10.5px] font-bold text-slate-900 mb-2">
+                          ภาพเครื่องบันทึก: {rec.recorderName} ({rec.brand} {rec.model} · {rec.location})
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <div className="text-[9.5px] font-semibold text-slate-700 mb-1">
+                              ภาพจุดติดตั้งเครื่องบันทึก
+                            </div>
+                            {rec.installationImage ? (
+                              <div className="border border-slate-300 rounded overflow-hidden aspect-video bg-slate-50 flex items-center justify-center">
+                                <img
+                                  src={rec.installationImage}
+                                  alt={`จุดติดตั้งเครื่องบันทึก ${rec.recorderName}`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-contain rpt-photo-img"
+                                />
+                              </div>
+                            ) : (
+                              <div className="border border-dashed border-slate-300 rounded aspect-video bg-slate-50 flex items-center justify-center text-[9.5px] text-slate-400">
+                                ไม่มีภาพจุดติดตั้งเครื่องบันทึก
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-[9.5px] font-semibold text-slate-700 mb-1">
+                              ภาพตำแหน่งเครื่องบันทึก (Rack / Placement)
+                            </div>
+                            {rec.locationImage ? (
+                              <div className="border border-slate-300 rounded overflow-hidden aspect-video bg-slate-50 flex items-center justify-center">
+                                <img
+                                  src={rec.locationImage}
+                                  alt={`ตำแหน่งเครื่องบันทึก ${rec.recorderName}`}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-contain rpt-photo-img"
+                                />
+                              </div>
+                            ) : (
+                              <div className="border border-dashed border-slate-300 rounded aspect-video bg-slate-50 flex items-center justify-center text-[9.5px] text-slate-400">
+                                ไม่มีภาพตำแหน่งเครื่องบันทึก
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              )}
+
+            {/* Detailed Camera Stream Settings & Photos per Recorder */}
             {recorderList.some((r) => r.channelDetails && r.channelDetails.length > 0) && (
-              <div className="space-y-3 pl-2 border-l-2 border-blue-600">
+              <div className="space-y-4">
                 {recorderList
                   .filter((r) => r.channelDetails && r.channelDetails.length > 0)
-                  .map((rec) => (
-                    <div key={'ch-map-' + rec.id} className="bg-slate-50/80 p-2 border border-slate-300 rounded-xs">
-                      <div className="text-[10px] font-bold text-slate-800 mb-1 flex items-center justify-between">
-                        <span>ผังรายละเอียดช่องสัญญาณ: {rec.recorderName} ({rec.channelDetails?.length} ช่อง)</span>
-                        <span className="font-mono text-slate-500">IP: {rec.ipAddress}</span>
+                  .map((rec) => {
+                    const chList = rec.channelDetails || [];
+                    const bw = calculateRecorderBandwidth(chList);
+                    const camerasWithPhotos = chList.filter(
+                      (ch) => ch.installationImage || ch.viewAngleImage
+                    );
+                    return (
+                      <div
+                        key={'ch-map-' + rec.id}
+                        className="bg-slate-50/70 p-2.5 border border-slate-300 rounded-md space-y-3"
+                      >
+                        <div className="text-[10.5px] font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            ตารางการตั้งค่ากล้อง: {rec.recorderName} ({chList.length} กล้อง)
+                          </span>
+                          <span className="font-mono text-[10px] font-normal text-slate-600 tabular-nums">
+                            IP: {rec.ipAddress} · แบนด์วิดท์รวม: {bw.totalMbps} Mbps · บันทึกเสียง: {bw.audioCount} ช่อง
+                          </span>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-[8.5px] border-collapse border border-slate-300 bg-white">
+                            <thead>
+                              <tr className="bg-slate-200 font-bold text-slate-900">
+                                <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
+                                  CH
+                                </th>
+                                <th rowSpan={2} className="p-1 border border-slate-300">
+                                  ชื่อกล้อง / ตำแหน่ง · IP
+                                </th>
+                                <th colSpan={5} className="p-1 border border-slate-300 text-center bg-blue-100 print:bg-slate-100">
+                                  Main Stream (สตรีมหลัก)
+                                </th>
+                                <th colSpan={5} className="p-1 border border-slate-300 text-center bg-indigo-100 print:bg-slate-100">
+                                  Sub Stream (สตรีมรอง)
+                                </th>
+                                <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
+                                  สถานะ
+                                </th>
+                              </tr>
+                              <tr className="bg-slate-100 font-semibold text-slate-800">
+                                <th className="p-1 border border-slate-300">ขนาดภาพ</th>
+                                <th className="p-1 border border-slate-300 text-right">FPS</th>
+                                <th className="p-1 border border-slate-300 text-right">แบนด์วิดท์</th>
+                                <th className="p-1 border border-slate-300 text-center">บีบอัด</th>
+                                <th className="p-1 border border-slate-300 text-center">เสียง</th>
+                                <th className="p-1 border border-slate-300">ขนาดภาพ</th>
+                                <th className="p-1 border border-slate-300 text-right">FPS</th>
+                                <th className="p-1 border border-slate-300 text-right">แบนด์วิดท์</th>
+                                <th className="p-1 border border-slate-300 text-center">บีบอัด</th>
+                                <th className="p-1 border border-slate-300 text-center">เสียง</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {chList.map((ch) => {
+                                const main = getMainStream(ch);
+                                const sub = getSubStream(ch);
+                                return (
+                                  <tr key={'ch-' + (ch.id || ch.channelNo)} className="border-b border-slate-200 align-top">
+                                    <td className="p-1 border-r border-slate-200 font-mono font-bold text-blue-900 print:text-black text-center whitespace-nowrap tabular-nums">
+                                      {formatChannelCode(ch.channelNo)}
+                                    </td>
+                                    <td className="p-1 border-r border-slate-200">
+                                      <div className="font-bold text-slate-900">{ch.channelName}</div>
+                                      <div className="font-mono text-slate-600">
+                                        {ch.cameraIp || '-'}
+                                        {ch.recordingMode ? (
+                                          <span className="font-sans"> · {ch.recordingMode}</span>
+                                        ) : null}
+                                      </div>
+                                    </td>
+                                    <td className="p-1 border-r border-slate-200 whitespace-nowrap tabular-nums">{main.resolution}</td>
+                                    <td className="p-1 border-r border-slate-200 text-right font-mono tabular-nums">{main.fps}</td>
+                                    <td className="p-1 border-r border-slate-200 text-right font-mono whitespace-nowrap tabular-nums">{formatBandwidthShort(main.bandwidthKbps)}</td>
+                                    <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">{main.compression}</td>
+                                    <td className="p-1 border-r border-slate-300 text-center font-semibold whitespace-nowrap">
+                                      {formatAudioLabel(main.audioRecording)}
+                                    </td>
+                                    <td className="p-1 border-r border-slate-200 whitespace-nowrap tabular-nums">{sub.resolution}</td>
+                                    <td className="p-1 border-r border-slate-200 text-right font-mono tabular-nums">{sub.fps}</td>
+                                    <td className="p-1 border-r border-slate-200 text-right font-mono whitespace-nowrap tabular-nums">{formatBandwidthShort(sub.bandwidthKbps)}</td>
+                                    <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">{sub.compression}</td>
+                                    <td className="p-1 border-r border-slate-300 text-center font-semibold whitespace-nowrap">
+                                      {formatAudioLabel(sub.audioRecording)}
+                                    </td>
+                                    <td className="p-1 text-center font-bold whitespace-nowrap">{ch.status || 'Connected'}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {/* Camera Installation Point & View Angle Photos */}
+                        {showRecorderCameraPhotos && camerasWithPhotos.length > 0 && (
+                          <div className="space-y-2.5 pt-1">
+                            <div className="text-[10px] font-bold text-slate-900 border-b border-slate-300 pb-1">
+                              ภาพจุดติดตั้งและมุมภาพที่ได้ของกล้อง ({rec.recorderName} · {camerasWithPhotos.length} กล้องที่มีภาพประกอบ)
+                            </div>
+                            <div className="space-y-2.5">
+                              {camerasWithPhotos.map((ch) => {
+                                const main = getMainStream(ch);
+                                const sub = getSubStream(ch);
+                                return (
+                                  <div
+                                    key={`rpt-rec-cam-photo-${rec.id}-${ch.id || ch.channelNo}`}
+                                    className="bg-white border border-slate-300 rounded p-2.5 break-inside-avoid"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-200 text-[9.5px]">
+                                      <div>
+                                        <span className="font-mono font-bold text-blue-900 print:text-black mr-1.5">
+                                          {formatChannelCode(ch.channelNo)}
+                                        </span>
+                                        <span className="font-bold text-slate-900">
+                                          {ch.channelName}
+                                        </span>
+                                        {ch.cameraIp ? (
+                                          <span className="font-mono text-slate-600 ml-1.5">
+                                            ({ch.cameraIp})
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <div className="text-[8.5px] text-slate-600 tabular-nums">
+                                        Main: {main.resolution} · {main.fps} FPS · {formatBandwidthShort(main.bandwidthKbps)} · {main.compression} · เสียง: {formatAudioLabel(main.audioRecording)}
+                                        {' | '}
+                                        Sub: {sub.resolution} · {sub.fps} FPS · {formatBandwidthShort(sub.bandwidthKbps)} · {sub.compression} · เสียง: {formatAudioLabel(sub.audioRecording)}
+                                      </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                      <div>
+                                        <div className="text-[9px] font-semibold text-slate-700 mb-1">
+                                          1. ภาพจุดติดตั้งกล้อง
+                                        </div>
+                                        {ch.installationImage ? (
+                                          <div className="border border-slate-300 rounded overflow-hidden aspect-video bg-slate-50 flex items-center justify-center">
+                                            <img
+                                              src={ch.installationImage}
+                                              alt={`ภาพจุดติดตั้ง ${ch.channelName}`}
+                                              referrerPolicy="no-referrer"
+                                              className="w-full h-full object-contain rpt-photo-img"
+                                            />
+                                          </div>
+                                        ) : (
+                                          <div className="border border-dashed border-slate-300 rounded aspect-video bg-slate-50 flex items-center justify-center text-[9px] text-slate-400">
+                                            ไม่มีภาพจุดติดตั้ง
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <div>
+                                        <div className="text-[9px] font-semibold text-slate-700 mb-1">
+                                          2. ภาพมุมภาพที่ได้
+                                        </div>
+                                        {ch.viewAngleImage ? (
+                                          <div className="border border-slate-300 rounded overflow-hidden aspect-video bg-slate-50 flex items-center justify-center">
+                                            <img
+                                              src={ch.viewAngleImage}
+                                              alt={`ภาพมุมภาพที่ได้ ${ch.channelName}`}
+                                              referrerPolicy="no-referrer"
+                                              className="w-full h-full object-contain rpt-photo-img"
+                                            />
+                                          </div>
+                                        ) : (
+                                          <div className="border border-dashed border-slate-300 rounded aspect-video bg-slate-50 flex items-center justify-center text-[9px] text-slate-400">
+                                            ไม่มีภาพมุมภาพที่ได้
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {ch.notes ? (
+                                      <div className="mt-1.5 text-[8.5px] text-slate-600">
+                                        หมายเหตุ: {ch.notes}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <table className="w-full text-left text-[9px] border-collapse border border-slate-300 bg-white">
-                        <thead>
-                          <tr className="bg-slate-100 font-bold border-b border-slate-300 text-slate-800">
-                            <th className="p-1 border-r border-slate-300">CH #</th>
-                            <th className="p-1 border-r border-slate-300">ชื่อช่อง / กล้อง</th>
-                            <th className="p-1 border-r border-slate-300">IP Address กล้อง</th>
-                            <th className="p-1 border-r border-slate-300">ความละเอียด</th>
-                            <th className="p-1 border-r border-slate-300">การบันทึก</th>
-                            <th className="p-1 border-r border-slate-300">สถานะ</th>
-                            <th className="p-1">หมายเหตุ</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rec.channelDetails?.map((ch) => (
-                            <tr key={'ch-' + ch.channelNo} className="border-b border-slate-200">
-                              <td className="p-1 border-r border-slate-200 font-mono font-bold text-blue-900">CH-{ch.channelNo < 10 ? '0' + ch.channelNo : ch.channelNo}</td>
-                              <td className="p-1 border-r border-slate-200 font-bold">{ch.channelName}</td>
-                              <td className="p-1 border-r border-slate-200 font-mono text-blue-800">{ch.cameraIp || '-'}</td>
-                              <td className="p-1 border-r border-slate-200">{ch.resolution || '-'}</td>
-                              <td className="p-1 border-r border-slate-200">{ch.recordingMode || '-'}</td>
-                              <td className="p-1 border-r border-slate-200 font-bold">{ch.status || 'Connected'}</td>
-                              <td className="p-1">{ch.notes || '-'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             )}
           </div>

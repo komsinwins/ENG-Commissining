@@ -194,14 +194,28 @@ export interface CctvConfig {
 }
 
 // 5. Recorder Config Table (ตารางการตั้งค่าเครื่องบันทึก NVR/DVR)
+export type VideoCompressionType = 'H.265+' | 'H.265' | 'H.264+' | 'H.264' | 'MJPEG' | string;
+
+export interface RecorderStreamConfig {
+  resolution: string;             // ขนาดภาพ / ความละเอียด (e.g. 4K (3840x2160), D1 (704x576))
+  fps: number;                    // เฟรมเรต (FPS)
+  bandwidthKbps: number;          // แบนด์วิดท์ (Kbps)
+  compression: VideoCompressionType; // การบีบอัด (H.265+, H.265, H.264+, H.264, MJPEG)
+  audioRecording: boolean;        // การบันทึกเสียง (true = มี, false = ไม่มี)
+}
+
 export interface RecorderChannelDetail {
   id?: string;
   channelNo: number;          // หมายเลขช่องสัญญาณ (e.g. 1, 2, 3...)
   channelName: string;        // ชื่อช่องสัญญาณ/ตำแหน่งกล้อง (e.g. CAM-01 ประตูทางเข้าหลัก)
   cameraIp?: string;          // IP Address ของกล้อง
-  resolution?: string;        // ความละเอียด (e.g. 4K, 5MP, 1080p, 2MP)
+  resolution?: string;        // ความละเอียด (ซิงค์กับ Main Stream เพื่อรองรับข้อมูลเดิม)
   recordingMode?: '24/7 Continuous' | 'Motion Detection' | 'AI Event' | 'Disabled' | string; // รูปแบบการบันทึก
-  fps?: number;               // เฟรมเรต (FPS)
+  fps?: number;               // เฟรมเรต (FPS) (ซิงค์กับ Main Stream เพื่อรองรับข้อมูลเดิม)
+  mainStream?: RecorderStreamConfig; // การตั้งค่า Main Stream
+  subStream?: RecorderStreamConfig;  // การตั้งค่า Sub Stream
+  installationImage?: string; // ภาพจุดติดตั้งกล้อง
+  viewAngleImage?: string;    // ภาพมุมภาพที่ได้จากกล้อง
   status?: 'Connected' | 'Disconnected' | 'Not Used'; // สถานะการเชื่อมต่อ
   notes?: string;             // หมายเหตุ
 }

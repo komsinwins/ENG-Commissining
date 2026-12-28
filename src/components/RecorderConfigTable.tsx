@@ -22,11 +22,16 @@ import {
   X,
   Image as ImageIcon,
 } from 'lucide-react';
-import { RecorderConfig, CommissionStatus, RecorderChannelDetail } from '../types';
+import { RecorderConfig, CommissionStatus } from '../types';
 import { StorageService } from '../services/storageService';
 import { Modal } from './Modal';
 import { RecorderChannelManagerModal } from './RecorderChannelManagerModal';
+import { RecorderCameraSettingsPanel } from './RecorderCameraSettingsPanel';
 import { TablePdfExportModal } from './TablePdfExportModal';
+import {
+  calculateRecorderBandwidth,
+  compressCameraPhotoFile,
+} from '../utils/recorderCamera';
 
 interface RecorderConfigTableProps {
   projectId: string;
@@ -44,10 +49,19 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<RecorderConfig | null>(null);
 
-  const [selectedRecorderForChannels, setSelectedRecorderForChannels] = useState<RecorderConfig | null>(null);
+  const [selectedRecorderIdForModal, setSelectedRecorderIdForModal] = useState<string | null>(null);
+  const [activeCameraRecorderId, setActiveCameraRecorderId] = useState<string>(
+    recorderList[0]?.id || ''
+  );
   const [isChannelModalOpen, setIsChannelModalOpen] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [viewingPhotoItem, setViewingPhotoItem] = useState<RecorderConfig | null>(null);
+  const [confirmDeleteRecorderId, setConfirmDeleteRecorderId] = useState<string | null>(null);
+
+  const selectedRecorderForChannels =
+    recorderList.find((r) => r.id === selectedRecorderIdForModal) || null;
+  const activeCameraRecorder =
+    recorderList.find((r) => r.id === activeCameraRecorderId) || recorderList[0] || null;
 
   const [form, setForm] = useState<Partial<RecorderConfig>>({
     recorderName: '',
@@ -78,44 +92,15 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        const MAX_WIDTH = 1000;
-        const MAX_HEIGHT = 1000;
-
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height *= MAX_WIDTH / width;
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
-            height = MAX_HEIGHT;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(img, 0, 0, width, height);
-
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.7);
-        setForm((prev) => ({ ...prev, [field]: compressedDataUrl }));
-      };
-      img.src = event.target?.result as string;
-    };
-    reader.readAsDataURL(file);
+    compressCameraPhotoFile(file, (compressedDataUrl) => {
+      setForm((prev) => ({ ...prev, [field]: compressedDataUrl }));
+    });
+    e.target.value = '';
   };
 
   const handleOpenChannelManager = (item: RecorderConfig) => {
-    setSelectedRecorderForChannels(item);
+    setActiveCameraRecorderId(item.id);
+    setSelectedRecorderIdForModal(item.id);
     setIsChannelModalOpen(true);
   };
 
@@ -192,15 +177,21 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
     };
 
     StorageService.saveRecorder(newItem);
+    void StorageService.flushAllToDurableStorage();
+    setActiveCameraRecorderId(newItem.id);
     setIsModalOpen(false);
     onRefresh();
   };
 
   const handleDelete = (id: string) => {
-    if (confirm('คุณต้องการลบข้อมูลเครื่องบันทึกนี้หรือไม่?')) {
-      StorageService.deleteRecorder(id);
-      onRefresh();
+    StorageService.deleteRecorder(id);
+    void StorageService.flushAllToDurableStorage();
+    setConfirmDeleteRecorderId(null);
+    if (selectedRecorderIdForModal === id) {
+      setSelectedRecorderIdForModal(null);
+      setIsChannelModalOpen(false);
     }
+    onRefresh();
   };
 
   const handleExportCSV = () => {
@@ -391,11 +382,11 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                       <button
                         type="button"
                         onClick={() => handleOpenChannelManager(item)}
-                        className="mt-1.5 text-[11px] font-bold text-blue-700 hover:text-blue-900 flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded-md border border-blue-200 transition-colors"
-                        title="ตั้งค่าและระบุรายละเอียดของช่องสัญญาณ"
+                        className="mt-1.5 text-[11px] font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded-md border border-blue-200 transition-colors cursor-pointer whitespace-nowrap"
+                        title="ตั้งค่ากล้อง Main/Sub Stream และรูปถ่ายแต่ละช่องสัญญาณ"
                       >
                         <Tv className="w-3.5 h-3.5 text-blue-600" />
-                        <span>ผังช่องสัญญาณ ({item.channelDetails?.length || 0})</span>
+                        <span>ตั้งค่ากล้อง ({item.channelDetails?.length || 0})</span>
                       </button>
                     </td>
 
@@ -405,13 +396,14 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                         <button
                           type="button"
                           onClick={() => setViewingPhotoItem(item)}
-                          className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg text-[11px] font-bold text-slate-800 transition-all hover:shadow-2xs mx-auto"
+                          className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg text-[11px] font-bold text-slate-800 transition-all hover:shadow-2xs mx-auto cursor-pointer"
                         >
                           <div className="flex -space-x-2">
                             {item.installationImage ? (
                               <img
                                 src={item.installationImage}
                                 alt="จุดติดตั้ง"
+                                referrerPolicy="no-referrer"
                                 className="w-5 h-5 rounded-full object-cover border border-white"
                               />
                             ) : (
@@ -423,6 +415,7 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                               <img
                                 src={item.locationImage}
                                 alt="ตำแหน่ง"
+                                referrerPolicy="no-referrer"
                                 className="w-5 h-5 rounded-full object-cover border border-white"
                               />
                             ) : (
@@ -438,7 +431,7 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(item)}
-                          className="px-2 py-1 bg-dashed border border-slate-300 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-blue-600 hover:border-blue-300 flex items-center gap-1 transition-colors mx-auto"
+                          className="px-2 py-1 border border-dashed border-slate-300 rounded-lg text-[10px] font-semibold text-slate-400 hover:text-blue-600 hover:border-blue-300 flex items-center gap-1 transition-colors mx-auto cursor-pointer"
                         >
                           <Camera className="w-3 h-3" />
                           <span>เพิ่มรูปภาพ</span>
@@ -451,7 +444,7 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                         {item.raidType}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-bold text-emerald-700 font-mono">
+                    <td className="py-3 px-4 font-bold text-emerald-700 font-mono tabular-nums">
                       {item.retentionDaysGoal} วัน
                     </td>
                     <td className="py-3 px-4">
@@ -466,31 +459,52 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
                       )}
                     </td>
                     <td className="py-3 px-4">{statusBadge(item.commissionStatus)}</td>
-                    <td className="py-3 px-4 text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenChannelManager(item)}
-                          className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors"
-                          title="จัดการรายละเอียดช่องสัญญาณ (Channel Details)"
-                        >
-                          <Tv className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleOpenEdit(item)}
-                          className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
-                          title="แก้ไข"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item.id)}
-                          className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
-                          title="ลบ"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      {confirmDeleteRecorderId === item.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id)}
+                            className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-medium cursor-pointer"
+                          >
+                            ลบ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteRecorderId(null)}
+                            className="px-1.5 py-0.5 text-slate-600 hover:text-slate-900 text-[11px] cursor-pointer"
+                          >
+                            ยกเลิก
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenChannelManager(item)}
+                            className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                            title="จัดการตารางตั้งค่ากล้อง (Main/Sub Stream & รูปภาพ)"
+                          >
+                            <Tv className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(item)}
+                            className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                            title="แก้ไข"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteRecorderId(item.id)}
+                            className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                            title="ลบ"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -499,6 +513,43 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Inline Camera Stream & Photo Settings Section for Selected Recorder */}
+      {activeCameraRecorder && (
+        <div className="pt-2 space-y-3">
+          {recorderList.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
+              {recorderList.map((rec) => {
+                const bw = calculateRecorderBandwidth(rec.channelDetails || []);
+                const isActive = activeCameraRecorder.id === rec.id;
+                return (
+                  <button
+                    key={`cam-tab-${rec.id}`}
+                    type="button"
+                    onClick={() => setActiveCameraRecorderId(rec.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <span>{rec.recorderName}</span>
+                    <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                      {rec.channelDetails?.length || 0} Ch · {bw.totalMbps} Mbps
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <RecorderCameraSettingsPanel
+            recorder={activeCameraRecorder}
+            projectId={projectId}
+            onRefresh={onRefresh}
+          />
+        </div>
+      )}
 
       {/* Add / Edit Modal */}
       <Modal
