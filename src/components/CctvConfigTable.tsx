@@ -93,6 +93,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   const [newCameraTypeName, setNewCameraTypeName] = useState('');
   const [cameraTypeError, setCameraTypeError] = useState('');
   const [equipmentFilterMode, setEquipmentFilterMode] = useState<'CCTV' | 'ALL'>('CCTV');
+  const [equipmentSearchQuery, setEquipmentSearchQuery] = useState('');
 
   const [form, setForm] = useState<Partial<CctvConfig>>(DEFAULT_FORM);
 
@@ -100,7 +101,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     return equipmentList ?? StorageService.getEquipment(projectId);
   }, [equipmentList, projectId]);
 
-  const selectableEquipments = useMemo(() => {
+  const baseSelectableEquipments = useMemo(() => {
     if (equipmentFilterMode === 'ALL') return projectEquipments;
     const cctvOnly = projectEquipments.filter((eq) => {
       const hay = `${eq.systemType} ${eq.deviceType} ${eq.model} ${eq.details || ''}`.toLowerCase();
@@ -116,6 +117,22 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     });
     return cctvOnly.length > 0 ? cctvOnly : projectEquipments;
   }, [projectEquipments, equipmentFilterMode]);
+
+  const selectableEquipments = useMemo(() => {
+    const q = equipmentSearchQuery.toLowerCase().trim();
+    if (!q) return baseSelectableEquipments;
+    return baseSelectableEquipments.filter((eq) => {
+      return (
+        (eq.serialNumber || '').toLowerCase().includes(q) ||
+        (eq.brand || '').toLowerCase().includes(q) ||
+        (eq.model || '').toLowerCase().includes(q) ||
+        (eq.deviceType || '').toLowerCase().includes(q) ||
+        (eq.location || '').toLowerCase().includes(q) ||
+        (eq.installationArea || '').toLowerCase().includes(q) ||
+        (eq.assetNumber || '').toLowerCase().includes(q)
+      );
+    });
+  }, [baseSelectableEquipments, equipmentSearchQuery]);
 
   const usedEquipmentIds = useMemo(() => {
     const map = new Map<string, string>();
@@ -261,6 +278,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       nvrChannel: nextNum,
     });
     setEquipmentFilterMode('CCTV');
+    setEquipmentSearchQuery('');
     setShowManageCameraTypes(false);
     setNewCameraTypeName('');
     setCameraTypeError('');
@@ -284,6 +302,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       viewAngleImage: item.viewAngleImage || '',
     });
     setEquipmentFilterMode('CCTV');
+    setEquipmentSearchQuery('');
     setShowManageCameraTypes(false);
     setNewCameraTypeName('');
     setCameraTypeError('');
@@ -989,12 +1008,119 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
               </p>
             ) : (
               <>
+                {/* Search by Serial Number */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-2.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={equipmentSearchQuery}
+                    onChange={(e) => setEquipmentSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const q = equipmentSearchQuery.toLowerCase().trim();
+                        if (!q) return;
+                        const exact = selectableEquipments.find(
+                          (eq) => (eq.serialNumber || '').toLowerCase() === q
+                        );
+                        const match =
+                          exact || (selectableEquipments.length === 1 ? selectableEquipments[0] : null);
+                        if (match) {
+                          handleSelectEquipmentRef(match.id);
+                          setEquipmentSearchQuery('');
+                        }
+                      }
+                    }}
+                    placeholder="ค้นหาด้วยซีเรียลนัมเบอร์ (S/N), ยี่ห้อ, รุ่น หรือจุดติดตั้ง..."
+                    className="w-full pl-8 pr-20 py-2 text-xs bg-white border border-indigo-300 rounded-lg font-mono focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <div className="absolute right-2 top-1.5 flex items-center gap-1">
+                    {equipmentSearchQuery && (
+                      <>
+                        <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded">
+                          พบ {selectableEquipments.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEquipmentSearchQuery('')}
+                          className="p-0.5 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                          title="ล้างคำค้นหา"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Clickable quick search results when typing S/N */}
+                {equipmentSearchQuery.trim() && (
+                  <div className="max-h-44 overflow-y-auto bg-white border border-indigo-200 rounded-lg divide-y divide-slate-100 shadow-xs">
+                    {selectableEquipments.length === 0 ? (
+                      <div className="p-3 text-center text-[11px] text-slate-500 space-y-1.5">
+                        <div>ไม่พบอุปกรณ์ที่ตรงกับ "{equipmentSearchQuery}"</div>
+                        {equipmentFilterMode === 'CCTV' && (
+                          <button
+                            type="button"
+                            onClick={() => setEquipmentFilterMode('ALL')}
+                            className="text-indigo-600 font-bold hover:underline cursor-pointer"
+                          >
+                            ลองค้นหาในอุปกรณ์ทั้งหมด ({projectEquipments.length} รายการ)
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      selectableEquipments.map((eq) => {
+                        const usedBy =
+                          usedEquipmentIds.get(eq.id) ||
+                          (eq.serialNumber
+                            ? usedEquipmentIds.get(`sn:${eq.serialNumber.toLowerCase()}`)
+                            : undefined);
+                        const locText = eq.location || eq.installationArea || '-';
+                        const isSelected = form.equipmentId === eq.id;
+                        return (
+                          <button
+                            key={eq.id}
+                            type="button"
+                            onClick={() => {
+                              handleSelectEquipmentRef(eq.id);
+                              setEquipmentSearchQuery('');
+                            }}
+                            className={`w-full text-left px-3 py-2 text-xs hover:bg-indigo-50 transition-colors cursor-pointer flex flex-wrap items-center justify-between gap-2 ${
+                              isSelected ? 'bg-indigo-50/90' : ''
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono font-bold text-indigo-900">
+                                {eq.serialNumber ? `S/N: ${eq.serialNumber}` : 'ไม่มี S/N'}
+                                {usedBy && (
+                                  <span className="ml-2 font-sans text-[10px] font-semibold text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+                                    ใช้งานกับ {usedBy}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-600 truncate">
+                                {[eq.brand, eq.model].filter(Boolean).join(' ') || eq.deviceType} · จุดติดตั้ง: {locText}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-bold text-indigo-600 shrink-0">
+                              เลือกใช้
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+
                 <select
                   value={form.equipmentId || ''}
                   onChange={(e) => handleSelectEquipmentRef(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-white border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                 >
-                  <option value="">-- เลือกอุปกรณ์เพื่อเติมจุดติดตั้ง, ยี่ห้อ, รุ่น, ซีเรียลนัมเบอร์ อัตโนมัติ --</option>
+                  <option value="">
+                    -- เลือกอุปกรณ์เพื่อเติมจุดติดตั้ง, ยี่ห้อ, รุ่น, ซีเรียลนัมเบอร์ อัตโนมัติ ({selectableEquipments.length} รายการ) --
+                  </option>
                   {selectableEquipments.map((eq) => {
                     const usedBy =
                       usedEquipmentIds.get(eq.id) ||
@@ -1003,8 +1129,8 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                         : undefined);
                     const locText = eq.location || eq.installationArea || '-';
                     const labelParts = [
-                      [eq.brand, eq.model].filter(Boolean).join(' ') || eq.deviceType,
                       eq.serialNumber ? `S/N: ${eq.serialNumber}` : 'ไม่มี S/N',
+                      [eq.brand, eq.model].filter(Boolean).join(' ') || eq.deviceType,
                       `จุดติดตั้ง: ${locText}`,
                       usedBy ? `(ใช้งานกับ ${usedBy})` : '',
                     ].filter(Boolean);
