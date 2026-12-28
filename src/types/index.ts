@@ -176,14 +176,17 @@ export interface CctvConfig {
   location: string;          // ตำแหน่งติดตั้ง
   cameraType: 'Dome' | 'Bullet' | 'PTZ' | 'Turret' | 'Fisheye' | 'Thermal' | 'Speed Dome' | 'Other';
   ipAddress: string;         // IP Address
+  subnetMask?: string;       // Subnet Mask
+  gateway?: string;          // Gateway
+  firmware?: string;         // Firmware Version
   httpPort: number;          // HTTP Port (80)
   rtspPort: number;          // RTSP Port (554)
   resolution: string;        // ความละเอียด (4K, 5MP, 1080p)
-  fps: number;               // Frame Rate (FPS)
-  encoding: 'H.265+' | 'H.265' | 'H.264+' | 'H.264' | 'MJPEG'; // รูปแบบการบีบอัด
-  bitrateType: 'CBR' | 'VBR';
-  bitrateKbps: number;       // Bitrate (Kbps)
-  recordingMode: 'Continuous' | 'Motion Detection' | 'AI Event / Line Crossing' | 'Schedule';
+  fps?: number;              // (Deprecated) Frame Rate (FPS)
+  encoding?: 'H.265+' | 'H.265' | 'H.264+' | 'H.264' | 'MJPEG'; // (Deprecated) รูปแบบการบีบอัด
+  bitrateType?: 'CBR' | 'VBR'; // (Deprecated)
+  bitrateKbps?: number;      // (Deprecated) Bitrate (Kbps)
+  recordingMode?: 'Continuous' | 'Motion Detection' | 'AI Event / Line Crossing' | 'Schedule'; // (Deprecated)
   nvrName: string;           // เครื่องบันทึกที่เชื่อมต่อ
   nvrChannel: number;        // ช่องสัญญาณ (Channel No.)
   streamUrl?: string;        // RTSP Stream URL

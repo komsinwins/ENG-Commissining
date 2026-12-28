@@ -6,26 +6,21 @@ import {
   Edit2,
   Trash2,
   Printer,
-  Camera,
-  Upload,
-  X,
-  Eye,
   ListPlus,
   RefreshCw,
   Mic,
   MicOff,
-  Image as ImageIcon,
   CheckCircle2,
   AlertCircle,
   Video,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import {
   RecorderConfig,
   RecorderChannelDetail,
   RecorderStreamConfig,
   CctvConfig,
-  CctvHandoverItem,
 } from '../types';
 import { StorageService } from '../services/storageService';
 import { Modal } from './Modal';
@@ -42,7 +37,6 @@ import {
   formatBandwidthShort,
   formatAudioLabel,
   calculateRecorderBandwidth,
-  compressCameraPhotoFile,
 } from '../utils/recorderCamera';
 
 interface RecorderCameraSettingsPanelProps {
@@ -70,8 +64,6 @@ function createEmptyForm(nextChannelNo: number): RecorderChannelDetail {
     recordingMode: '24/7 Continuous',
     mainStream: { ...DEFAULT_MAIN_STREAM },
     subStream: { ...DEFAULT_SUB_STREAM },
-    installationImage: '',
-    viewAngleImage: '',
     status: 'Connected',
     notes: '',
   };
@@ -104,8 +96,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
   const [isBulkOpen, setIsBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState('');
 
-  // Photo viewer & PDF export
-  const [viewingPhotoChannel, setViewingPhotoChannel] = useState<RecorderChannelDetail | null>(null);
+  // PDF export
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
 
   useEffect(() => {
@@ -187,8 +178,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
       ...ch,
       mainStream: getMainStream(ch),
       subStream: getSubStream(ch),
-      installationImage: ch.installationImage || '',
-      viewAngleImage: ch.viewAngleImage || '',
       status: ch.status || 'Connected',
       recordingMode: ch.recordingMode || '24/7 Continuous',
     });
@@ -215,39 +204,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
           : {}),
       };
     });
-  };
-
-  const handleFormPhotoUpload = (
-    e: React.ChangeEvent<HTMLInputElement>,
-    field: 'installationImage' | 'viewAngleImage'
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    compressCameraPhotoFile(file, (dataUrl) => {
-      setForm((prev) => ({ ...prev, [field]: dataUrl }));
-    });
-    e.target.value = '';
-  };
-
-  const handleQuickRowPhotoUpload = (
-    e: React.ChangeEvent<HTMLInputElement>,
-    ch: RecorderChannelDetail,
-    field: 'installationImage' | 'viewAngleImage'
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    compressCameraPhotoFile(file, (dataUrl) => {
-      const key = getChannelKey(ch);
-      const updated = channels.map((item) =>
-        getChannelKey(item) === key ? { ...item, [field]: dataUrl } : item
-      );
-      persistChannels(updated, true);
-      showNotice(
-        'success',
-        `บันทึก${field === 'installationImage' ? 'ภาพจุดติดตั้ง' : 'ภาพมุมภาพที่ได้'}ของ ${formatChannelCode(ch.channelNo)} เรียบร้อยแล้ว`
-      );
-    });
-    e.target.value = '';
   };
 
   const handleSubmitForm = (e: React.FormEvent) => {
@@ -282,8 +238,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
         bandwidthKbps: Math.max(0, Math.round(Number(subStream.bandwidthKbps) || 0)),
         audioRecording: Boolean(subStream.audioRecording),
       },
-      installationImage: form.installationImage || '',
-      viewAngleImage: form.viewAngleImage || '',
       status: form.status || 'Connected',
       notes: (form.notes || '').trim(),
     };
@@ -333,7 +287,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
 
   const handleSyncFromCctv = () => {
     const cctvList: CctvConfig[] = StorageService.getCctvs(projectId);
-    const handoverList: CctvHandoverItem[] = StorageService.getCctvHandovers(projectId);
 
     if (cctvList.length === 0) {
       showNotice('error', 'ไม่พบข้อมูลกล้องในเมนู "ตั้งค่ากล้อง CCTV" ของโครงการนี้');
@@ -354,16 +307,13 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
     sourceCameras.forEach((cam, idx) => {
       const chNo = cam.nvrChannel || idx + 1;
       const existing = map.get(chNo);
-      const handover = handoverList.find(
-        (h) => h.cameraId.trim().toLowerCase() === cam.cameraId.trim().toLowerCase()
-      );
       const existingMain = existing ? getMainStream(existing) : DEFAULT_MAIN_STREAM;
       const existingSub = existing ? getSubStream(existing) : DEFAULT_SUB_STREAM;
 
       const mainStream: RecorderStreamConfig = {
         resolution: cam.resolution || existingMain.resolution,
-        fps: cam.fps || existingMain.fps,
-        bandwidthKbps: cam.bitrateKbps || existingMain.bandwidthKbps,
+        fps: cam.fps ?? existingMain.fps,
+        bandwidthKbps: cam.bitrateKbps ?? existingMain.bandwidthKbps,
         compression: cam.encoding || existingMain.compression,
         audioRecording: existingMain.audioRecording,
       };
@@ -378,8 +328,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
         recordingMode: cam.recordingMode || existing?.recordingMode || '24/7 Continuous',
         mainStream,
         subStream: existingSub,
-        installationImage: existing?.installationImage || handover?.installationImage || '',
-        viewAngleImage: existing?.viewAngleImage || handover?.viewAngleImage || '',
         status: cam.commissionStatus === 'Passed' ? 'Connected' : 'Disconnected',
         notes: existing?.notes || `ซิงค์จากตาราง CCTV (${cam.cameraType})`,
       });
@@ -387,7 +335,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
     });
 
     persistChannels(Array.from(map.values()), true);
-    showNotice('success', `ซิงค์ข้อมูลกล้องสำเร็จ ${syncedCount} ช่อง (รวมภาพส่งมอบที่ตรงกัน)`);
+    showNotice('success', `ซิงค์ข้อมูลกล้องสำเร็จ ${syncedCount} ช่อง`);
   };
 
   const handleAutoGenerateChannels = () => {
@@ -410,8 +358,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
           recordingMode: '24/7 Continuous',
           mainStream: { ...DEFAULT_MAIN_STREAM },
           subStream: { ...DEFAULT_SUB_STREAM },
-          installationImage: '',
-          viewAngleImage: '',
           status: 'Not Used',
           notes: '',
         });
@@ -458,8 +404,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
           audioRecording: audioVal,
         },
         subStream: { ...DEFAULT_SUB_STREAM },
-        installationImage: '',
-        viewAngleImage: '',
         status: 'Connected',
         notes: '',
       };
@@ -549,8 +493,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
               <span>แบนด์วิดท์รวม {bandwidthSummary.totalMbps} Mbps</span>
               <span aria-hidden="true">·</span>
               <span>บันทึกเสียง {bandwidthSummary.audioCount} ช่อง</span>
-              <span aria-hidden="true">·</span>
-              <span>ภาพประกอบ {bandwidthSummary.photosCount} รูป</span>
             </div>
           </div>
 
@@ -559,7 +501,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
               type="button"
               onClick={handleSyncFromCctv}
               className="px-3 py-1.5 bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              title="ดึงข้อมูลกล้องและภาพส่งมอบจากตาราง CCTV มาใส่อัตโนมัติ"
+              title="ดึงข้อมูลกล้องจากตาราง CCTV มาใส่อัตโนมัติ"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>ซิงค์จากตาราง CCTV</span>
@@ -606,8 +548,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             <span>Main+Sub {bandwidthSummary.totalMbps} Mbps</span>
             <span aria-hidden="true">·</span>
             <span>มีเสียง {bandwidthSummary.audioCount} กล้อง</span>
-            <span aria-hidden="true">·</span>
-            <span>รูป {bandwidthSummary.photosCount} ภาพ</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -797,7 +737,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
         </form>
       )}
 
-      {/* Main Camera Stream & Photos Table */}
+      {/* Main Camera Stream Table (No Camera Photos) */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
@@ -811,7 +751,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                 </th>
                 <th
                   rowSpan={2}
-                  className="py-2.5 px-3 border-r border-slate-700 min-w-[180px] align-middle"
+                  className="py-2.5 px-3 border-r border-slate-700 min-w-[200px] align-middle"
                 >
                   ชื่อกล้อง / ตำแหน่ง · IP
                 </th>
@@ -826,12 +766,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                   className="py-2 px-3 border-b border-r border-slate-700 text-center bg-indigo-900/90 text-indigo-50"
                 >
                   Sub Stream (สตรีมรอง)
-                </th>
-                <th
-                  rowSpan={2}
-                  className="py-2.5 px-3 border-r border-slate-700 text-center whitespace-nowrap align-middle min-w-[168px]"
-                >
-                  ภาพจุดติดตั้ง / มุมภาพที่ได้
                 </th>
                 <th
                   rowSpan={2}
@@ -884,7 +818,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredChannels.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="py-10 px-4 text-center text-slate-400">
+                  <td colSpan={14} className="py-10 px-4 text-center text-slate-400">
                     <Video className="w-7 h-7 mx-auto mb-2 opacity-40" />
                     <div className="text-xs font-medium text-slate-600">
                       ยังไม่มีข้อมูลการตั้งค่ากล้องในเครื่องบันทึกนี้
@@ -1002,83 +936,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                         </button>
                       </td>
 
-                      {/* Installation & View Angle Photos */}
-                      <td className="py-2 px-2.5 border-r border-slate-100">
-                        <div className="flex items-center justify-center gap-1.5">
-                          {/* Installation Point thumbnail/upload */}
-                          {ch.installationImage ? (
-                            <button
-                              type="button"
-                              onClick={() => setViewingPhotoChannel(ch)}
-                              className="relative group w-16 h-10 rounded overflow-hidden border border-slate-300 bg-slate-100 shrink-0 cursor-pointer"
-                              title="ภาพจุดติดตั้ง (คลิกเพื่อดูขนาดเต็ม)"
-                            >
-                              <img
-                                src={ch.installationImage}
-                                alt={`จุดติดตั้ง ${ch.channelName}`}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                              <span className="absolute inset-x-0 bottom-0 bg-black/65 text-white text-[8.5px] leading-tight py-0.5 text-center">
-                                จุดติดตั้ง
-                              </span>
-                            </button>
-                          ) : (
-                            <label
-                              className="w-16 h-10 rounded border border-dashed border-slate-300 hover:border-blue-500 bg-slate-50 hover:bg-blue-50/50 flex flex-col items-center justify-center text-[9px] text-slate-500 hover:text-blue-700 cursor-pointer transition-colors shrink-0"
-                              title="อัปโหลดภาพจุดติดตั้ง"
-                            >
-                              <Camera className="w-3 h-3 mb-0.5" />
-                              <span>จุดติดตั้ง</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) =>
-                                  handleQuickRowPhotoUpload(e, ch, 'installationImage')
-                                }
-                              />
-                            </label>
-                          )}
-
-                          {/* View Angle thumbnail/upload */}
-                          {ch.viewAngleImage ? (
-                            <button
-                              type="button"
-                              onClick={() => setViewingPhotoChannel(ch)}
-                              className="relative group w-16 h-10 rounded overflow-hidden border border-slate-300 bg-slate-100 shrink-0 cursor-pointer"
-                              title="ภาพมุมภาพที่ได้ (คลิกเพื่อดูขนาดเต็ม)"
-                            >
-                              <img
-                                src={ch.viewAngleImage}
-                                alt={`มุมภาพ ${ch.channelName}`}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                              />
-                              <span className="absolute inset-x-0 bottom-0 bg-black/65 text-white text-[8.5px] leading-tight py-0.5 text-center">
-                                มุมภาพ
-                              </span>
-                            </button>
-                          ) : (
-                            <label
-                              className="w-16 h-10 rounded border border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50 hover:bg-emerald-50/50 flex flex-col items-center justify-center text-[9px] text-slate-500 hover:text-emerald-700 cursor-pointer transition-colors shrink-0"
-                              title="อัปโหลดภาพมุมภาพที่ได้"
-                            >
-                              <ImageIcon className="w-3 h-3 mb-0.5" />
-                              <span>มุมภาพ</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) =>
-                                  handleQuickRowPhotoUpload(e, ch, 'viewAngleImage')
-                                }
-                              />
-                            </label>
-                          )}
-                        </div>
-                      </td>
-
                       {/* Status */}
                       <td className="py-2.5 px-2.5 border-r border-slate-100 text-center whitespace-nowrap text-[11px] font-medium">
                         <span
@@ -1119,21 +976,11 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                           </div>
                         ) : (
                           <div className="inline-flex items-center gap-1">
-                            {(ch.installationImage || ch.viewAngleImage) && (
-                              <button
-                                type="button"
-                                onClick={() => setViewingPhotoChannel(ch)}
-                                className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
-                                title="ดูภาพจุดติดตั้งและมุมภาพ"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                            )}
                             <button
                               type="button"
                               onClick={() => handleOpenEdit(ch)}
                               className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
-                              title="แก้ไขการตั้งค่ากล้องและรูปภาพ"
+                              title="แก้ไขการตั้งค่ากล้อง"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
@@ -1168,7 +1015,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                   <td className="py-2 px-2.5 border-r border-slate-200 text-right font-mono font-semibold text-indigo-800 whitespace-nowrap">
                     {(bandwidthSummary.subKbps / 1024).toFixed(2)} Mbps
                   </td>
-                  <td colSpan={5} className="py-2 px-3 text-slate-600">
+                  <td colSpan={4} className="py-2 px-3 text-slate-600">
                     แบนด์วิดท์รวมใช้งานจริง{' '}
                     <span className="font-mono font-semibold text-slate-900">
                       {bandwidthSummary.totalMbps} Mbps
@@ -1192,7 +1039,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             ? `แก้ไขการตั้งค่ากล้อง ${formatChannelCode(editingChannel.channelNo)}`
             : 'เพิ่มการตั้งค่ากล้องในเครื่องบันทึก'
         }
-        subtitle={`เครื่องบันทึก: ${recorder.recorderName} (${recorder.ipAddress}) — ตั้งค่า Main Stream, Sub Stream, การบันทึกเสียง และภาพจุดติดตั้ง/มุมภาพ`}
+        subtitle={`เครื่องบันทึก: ${recorder.recorderName} (${recorder.ipAddress}) — ตั้งค่า Main Stream, Sub Stream และการบันทึกเสียง`}
         maxWidth="4xl"
       >
         <form onSubmit={handleSubmitForm} className="space-y-5 text-slate-800">
@@ -1520,98 +1367,6 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             </div>
           </div>
 
-          {/* Camera Installation & View Angle Photos */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-900">
-                ภาพถ่ายจุดติดตั้งและมุมภาพที่ได้ (อัตราส่วนแนะนำ 16:9)
-              </span>
-              <span className="text-[11px] text-slate-500">
-                บีบอัดอัตโนมัติและบันทึกลงฐานข้อมูลในเครื่องทันที
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Installation Image */}
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-medium text-slate-700">
-                  1. ภาพจุดติดตั้งกล้อง
-                </label>
-                {form.installationImage ? (
-                  <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-slate-100 aspect-video flex items-center justify-center">
-                    <img
-                      src={form.installationImage}
-                      alt="ภาพจุดติดตั้งกล้อง"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setForm({ ...form, installationImage: '' })}
-                      className="absolute top-2 right-2 p-1 bg-slate-900/80 hover:bg-rose-600 text-white rounded-full transition-colors cursor-pointer"
-                      title="ลบรูปภาพจุดติดตั้ง"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex flex-col items-center justify-center aspect-video border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-lg cursor-pointer bg-white hover:bg-blue-50/30 transition-colors">
-                    <Upload className="w-5 h-5 text-slate-400 mb-1.5" />
-                    <span className="text-xs font-medium text-slate-600">
-                      อัปโหลดภาพจุดติดตั้ง
-                    </span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">JPG, PNG</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleFormPhotoUpload(e, 'installationImage')}
-                      className="hidden"
-                    />
-                  </label>
-                )}
-              </div>
-
-              {/* View Angle Image */}
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-medium text-slate-700">
-                  2. ภาพมุมภาพที่ได้จากกล้อง
-                </label>
-                {form.viewAngleImage ? (
-                  <div className="relative rounded-lg overflow-hidden border border-slate-300 bg-slate-100 aspect-video flex items-center justify-center">
-                    <img
-                      src={form.viewAngleImage}
-                      alt="ภาพมุมภาพที่ได้จากกล้อง"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setForm({ ...form, viewAngleImage: '' })}
-                      className="absolute top-2 right-2 p-1 bg-slate-900/80 hover:bg-rose-600 text-white rounded-full transition-colors cursor-pointer"
-                      title="ลบรูปภาพมุมภาพที่ได้"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <label className="flex flex-col items-center justify-center aspect-video border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-lg cursor-pointer bg-white hover:bg-emerald-50/30 transition-colors">
-                    <Upload className="w-5 h-5 text-slate-400 mb-1.5" />
-                    <span className="text-xs font-medium text-slate-600">
-                      อัปโหลดภาพมุมภาพที่ได้
-                    </span>
-                    <span className="text-[10px] text-slate-400 mt-0.5">JPG, PNG</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleFormPhotoUpload(e, 'viewAngleImage')}
-                      className="hidden"
-                    />
-                  </label>
-                )}
-              </div>
-            </div>
-          </div>
-
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
             <button
               type="button"
@@ -1630,109 +1385,11 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
         </form>
       </Modal>
 
-      {/* Camera Photo Lightbox Modal */}
-      {viewingPhotoChannel && (
-        <Modal
-          isOpen={!!viewingPhotoChannel}
-          onClose={() => setViewingPhotoChannel(null)}
-          title={`${formatChannelCode(viewingPhotoChannel.channelNo)} — ${viewingPhotoChannel.channelName}`}
-          subtitle={`IP: ${viewingPhotoChannel.cameraIp || '-'} · Main: ${getMainStream(viewingPhotoChannel).resolution} / ${getMainStream(viewingPhotoChannel).fps} FPS / ${formatBandwidthShort(getMainStream(viewingPhotoChannel).bandwidthKbps)} / ${getMainStream(viewingPhotoChannel).compression} / เสียง: ${formatAudioLabel(getMainStream(viewingPhotoChannel).audioRecording)}`}
-          maxWidth="4xl"
-        >
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-slate-800">1. ภาพจุดติดตั้งกล้อง</div>
-                {viewingPhotoChannel.installationImage ? (
-                  <div className="rounded-lg overflow-hidden border border-slate-200 bg-slate-100 aspect-video flex items-center justify-center">
-                    <img
-                      src={viewingPhotoChannel.installationImage}
-                      alt={`จุดติดตั้ง ${viewingPhotoChannel.channelName}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                ) : (
-                  <div className="aspect-video rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-slate-400 text-xs gap-1">
-                    <ImageIcon className="w-6 h-6 opacity-40" />
-                    <span>ยังไม่มีภาพจุดติดตั้ง</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-xs font-semibold text-slate-800">2. ภาพมุมภาพที่ได้</div>
-                {viewingPhotoChannel.viewAngleImage ? (
-                  <div className="rounded-lg overflow-hidden border border-slate-200 bg-slate-100 aspect-video flex items-center justify-center">
-                    <img
-                      src={viewingPhotoChannel.viewAngleImage}
-                      alt={`มุมภาพ ${viewingPhotoChannel.channelName}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                ) : (
-                  <div className="aspect-video rounded-lg border border-dashed border-slate-300 bg-slate-50 flex flex-col items-center justify-center text-slate-400 text-xs gap-1">
-                    <ImageIcon className="w-6 h-6 opacity-40" />
-                    <span>ยังไม่มีภาพมุมภาพที่ได้</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div>
-                <span className="font-semibold text-slate-900">Main Stream: </span>
-                <span className="tabular-nums">
-                  {getMainStream(viewingPhotoChannel).resolution} ·{' '}
-                  {getMainStream(viewingPhotoChannel).fps} FPS ·{' '}
-                  {formatBandwidthShort(getMainStream(viewingPhotoChannel).bandwidthKbps)} ·{' '}
-                  {getMainStream(viewingPhotoChannel).compression} · เสียง:{' '}
-                  {formatAudioLabel(getMainStream(viewingPhotoChannel).audioRecording)}
-                </span>
-              </div>
-              <div>
-                <span className="font-semibold text-slate-900">Sub Stream: </span>
-                <span className="tabular-nums">
-                  {getSubStream(viewingPhotoChannel).resolution} ·{' '}
-                  {getSubStream(viewingPhotoChannel).fps} FPS ·{' '}
-                  {formatBandwidthShort(getSubStream(viewingPhotoChannel).bandwidthKbps)} ·{' '}
-                  {getSubStream(viewingPhotoChannel).compression} · เสียง:{' '}
-                  {formatAudioLabel(getSubStream(viewingPhotoChannel).audioRecording)}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-3 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = viewingPhotoChannel;
-                  setViewingPhotoChannel(null);
-                  handleOpenEdit(target);
-                }}
-                className="px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Edit2 className="w-3.5 h-3.5" />
-                <span>แก้ไขข้อมูล / อัปโหลดรูปใหม่</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewingPhotoChannel(null)}
-                className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-lg cursor-pointer"
-              >
-                ปิด
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {/* Standalone Camera Config + Photos PDF Export */}
+      {/* Standalone Camera Config PDF Export */}
       <TablePdfExportModal<RecorderChannelDetail>
         isOpen={isPdfModalOpen}
         onClose={() => setIsPdfModalOpen(false)}
-        title={`ตารางการตั้งค่ากล้องและภาพมุมกล้อง — ${recorder.recorderName}`}
+        title={`ตารางการตั้งค่ากล้อง (Main / Sub Stream) — ${recorder.recorderName}`}
         subtitle={`เครื่องบันทึก: ${recorder.brand} ${recorder.model} · IP: ${recorder.ipAddress}:${recorder.webPort} · ตำแหน่ง: ${recorder.location} · แบนด์วิดท์รวม: ${bandwidthSummary.totalMbps} Mbps`}
         projectId={projectId}
         data={filteredChannels}
@@ -1803,86 +1460,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             ),
           },
         ]}
-      >
-        {filteredChannels.some((c) => c.installationImage || c.viewAngleImage) && (
-          <div className="mt-6 space-y-3">
-            <h3 className="text-xs font-bold text-slate-900 border-b border-slate-300 pb-1">
-              ภาพจุดติดตั้งและมุมภาพที่ได้จากกล้อง ({recorder.recorderName})
-            </h3>
-            <div className="grid grid-cols-1 gap-3">
-              {filteredChannels
-                .filter((c) => c.installationImage || c.viewAngleImage)
-                .map((ch) => {
-                  const m = getMainStream(ch);
-                  const s = getSubStream(ch);
-                  return (
-                    <div
-                      key={`pdf-cam-photo-${getChannelKey(ch)}`}
-                      className="border border-slate-300 rounded-lg p-3 bg-white break-inside-avoid"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-200 text-[10.5px]">
-                        <div>
-                          <span className="font-mono font-bold text-blue-900 mr-2">
-                            {formatChannelCode(ch.channelNo)}
-                          </span>
-                          <span className="font-bold text-slate-900">{ch.channelName}</span>
-                          {ch.cameraIp && (
-                            <span className="font-mono text-slate-600 ml-2">({ch.cameraIp})</span>
-                          )}
-                        </div>
-                        <div className="text-[9.5px] text-slate-600 tabular-nums">
-                          Main: {m.resolution} / {m.fps} FPS / {formatBandwidthShort(m.bandwidthKbps)} / {m.compression} / เสียง:{' '}
-                          {formatAudioLabel(m.audioRecording)} | Sub: {s.resolution} / {s.fps} FPS / {formatBandwidthShort(s.bandwidthKbps)} / {s.compression} / เสียง:{' '}
-                          {formatAudioLabel(s.audioRecording)}
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <div className="text-[9.5px] font-semibold text-slate-700 mb-1">
-                            1. ภาพจุดติดตั้ง
-                          </div>
-                          {ch.installationImage ? (
-                            <div className="border border-slate-300 rounded overflow-hidden aspect-video bg-slate-50 flex items-center justify-center">
-                              <img
-                                src={ch.installationImage}
-                                alt={`จุดติดตั้ง ${ch.channelName}`}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-contain rpt-photo-img"
-                              />
-                            </div>
-                          ) : (
-                            <div className="border border-dashed border-slate-300 rounded aspect-video bg-slate-50 flex items-center justify-center text-[10px] text-slate-400">
-                              ไม่มีภาพจุดติดตั้ง
-                            </div>
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-[9.5px] font-semibold text-slate-700 mb-1">
-                            2. ภาพมุมภาพที่ได้
-                          </div>
-                          {ch.viewAngleImage ? (
-                            <div className="border border-slate-300 rounded overflow-hidden aspect-video bg-slate-50 flex items-center justify-center">
-                              <img
-                                src={ch.viewAngleImage}
-                                alt={`มุมภาพ ${ch.channelName}`}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-contain rpt-photo-img"
-                              />
-                            </div>
-                          ) : (
-                            <div className="border border-dashed border-slate-300 rounded aspect-video bg-slate-50 flex items-center justify-center text-[10px] text-slate-400">
-                              ไม่มีภาพมุมภาพที่ได้
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
-          </div>
-        )}
-      </TablePdfExportModal>
+      />
     </div>
   );
 };

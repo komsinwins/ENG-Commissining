@@ -42,14 +42,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
     location: '',
     cameraType: 'Dome',
     ipAddress: '',
+    subnetMask: '255.255.255.0',
+    gateway: '192.168.20.1',
+    firmware: '',
     httpPort: 80,
     rtspPort: 554,
     resolution: '4K / 8MP (3840x2160)',
-    fps: 25,
-    encoding: 'H.265+',
-    bitrateType: 'VBR',
-    bitrateKbps: 4096,
-    recordingMode: 'Continuous',
     nvrName: 'NVR-MAIN-SERVER',
     nvrChannel: 1,
     username: 'admin',
@@ -59,11 +57,15 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   });
 
   const filteredItems = cctvList.filter((item) => {
+    const q = searchTerm.toLowerCase();
     const matchSearch =
-      item.cameraId.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.ipAddress.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.nvrName.toLowerCase().includes(searchTerm.toLowerCase());
+      item.cameraId.toLowerCase().includes(q) ||
+      item.location.toLowerCase().includes(q) ||
+      item.ipAddress.toLowerCase().includes(q) ||
+      (item.subnetMask || '').toLowerCase().includes(q) ||
+      (item.gateway || '').toLowerCase().includes(q) ||
+      (item.firmware || '').toLowerCase().includes(q) ||
+      item.nvrName.toLowerCase().includes(q);
 
     const matchStatus = selectedStatus === 'ALL' || item.commissionStatus === selectedStatus;
 
@@ -78,14 +80,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       location: '',
       cameraType: 'Dome',
       ipAddress: `192.168.20.${100 + nextNum}`,
+      subnetMask: '255.255.255.0',
+      gateway: '192.168.20.1',
+      firmware: '',
       httpPort: 80,
       rtspPort: 554,
       resolution: '4K / 8MP (3840x2160)',
-      fps: 25,
-      encoding: 'H.265+',
-      bitrateType: 'VBR',
-      bitrateKbps: 4096,
-      recordingMode: 'Continuous',
       nvrName: 'NVR-MAIN-SERVER',
       nvrChannel: nextNum,
       username: 'admin',
@@ -98,7 +98,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
   const handleOpenEdit = (item: CctvConfig) => {
     setEditingItem(item);
-    setForm(item);
+    setForm({
+      ...item,
+      subnetMask: item.subnetMask || '',
+      gateway: item.gateway || '',
+      firmware: item.firmware || '',
+    });
     setIsModalOpen(true);
   };
 
@@ -119,14 +124,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       location: form.location || '',
       cameraType: form.cameraType || 'Dome',
       ipAddress: form.ipAddress || '',
+      subnetMask: (form.subnetMask || '').trim(),
+      gateway: (form.gateway || '').trim(),
+      firmware: (form.firmware || '').trim(),
       httpPort: Number(form.httpPort) || 80,
       rtspPort: Number(form.rtspPort) || 554,
       resolution: form.resolution || '4K / 8MP (3840x2160)',
-      fps: Number(form.fps) || 25,
-      encoding: form.encoding || 'H.265+',
-      bitrateType: form.bitrateType || 'VBR',
-      bitrateKbps: Number(form.bitrateKbps) || 4096,
-      recordingMode: form.recordingMode || 'Continuous',
       nvrName: form.nvrName || 'NVR-MAIN',
       nvrChannel: Number(form.nvrChannel) || 1,
       streamUrl,
@@ -154,13 +157,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       'ตำแหน่งติดตั้ง',
       'ประเภทกล้อง',
       'IP Address',
+      'Subnet Mask',
+      'Gateway',
+      'Firmware',
       'HTTP Port',
       'RTSP Port',
       'ความละเอียด (Resolution)',
-      'FPS',
-      'การบีบอัด (Encoding)',
-      'Bitrate (Kbps)',
-      'โหมดเก็บบันทึก',
       'เครื่องบันทึกที่ต่ออยู่ (NVR)',
       'ช่องสัญญาณ (Channel)',
       'Username',
@@ -174,13 +176,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       item.location,
       item.cameraType,
       item.ipAddress,
+      item.subnetMask || '',
+      item.gateway || '',
+      item.firmware || '',
       item.httpPort,
       item.rtspPort,
       item.resolution,
-      item.fps,
-      item.encoding,
-      item.bitrateKbps,
-      item.recordingMode,
       item.nvrName,
       item.nvrChannel,
       item.username,
@@ -234,7 +235,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
             <input
               type="text"
-              placeholder="ค้นหา รหัสกล้อง, ตำแหน่ง, IP, NVR..."
+              placeholder="ค้นหา รหัสกล้อง, ตำแหน่ง, IP, Subnet, Gateway, Firmware, NVR..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-blue-500"
@@ -288,22 +289,24 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-800 text-slate-200 font-bold uppercase tracking-wider text-[11px]">
-                <th className="py-3 px-4">รหัสกล้อง</th>
-                <th className="py-3 px-4">ตำแหน่งติดตั้ง</th>
-                <th className="py-3 px-4">ชนิดกล้อง</th>
-                <th className="py-3 px-4">IP Address (Port)</th>
-                <th className="py-3 px-4">ความละเอียด / FPS</th>
-                <th className="py-3 px-4">Encoding / Bitrate</th>
-                <th className="py-3 px-4">NVR / Channel</th>
-                <th className="py-3 px-4">Login / Password</th>
-                <th className="py-3 px-4">สถานะ</th>
-                <th className="py-3 px-4 text-center">จัดการ</th>
+                <th className="py-3 px-3">รหัสกล้อง</th>
+                <th className="py-3 px-3">ตำแหน่งติดตั้ง</th>
+                <th className="py-3 px-3">ชนิดกล้อง</th>
+                <th className="py-3 px-3">IP Address (Port)</th>
+                <th className="py-3 px-3">Subnet Mask</th>
+                <th className="py-3 px-3">Gateway</th>
+                <th className="py-3 px-3">Firmware</th>
+                <th className="py-3 px-3">ความละเอียด</th>
+                <th className="py-3 px-3">NVR / Channel</th>
+                <th className="py-3 px-3">Login / Password</th>
+                <th className="py-3 px-3">สถานะ</th>
+                <th className="py-3 px-3 text-center">จัดการ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-400">
+                  <td colSpan={12} className="py-8 text-center text-slate-400">
                     <Camera className="w-8 h-8 mx-auto mb-2 opacity-40" />
                     ยังไม่มีข้อมูลตั้งค่ากล้อง CCTV ในตารางนี้
                   </td>
@@ -311,37 +314,37 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
               ) : (
                 filteredItems.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-blue-700">
+                    <td className="py-3 px-3 font-mono font-bold text-blue-700 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <Video className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                         {item.cameraId}
                       </div>
                     </td>
-                    <td className="py-3 px-4 font-bold text-slate-900">{item.location}</td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-3 font-bold text-slate-900">{item.location}</td>
+                    <td className="py-3 px-3 whitespace-nowrap">
                       <span className="px-2 py-0.5 rounded-md font-semibold bg-slate-100 text-slate-800 border border-slate-200">
                         {item.cameraType}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-slate-900">
+                    <td className="py-3 px-3 font-mono text-slate-900 whitespace-nowrap">
                       <span className="font-bold text-blue-700">{item.ipAddress}</span>
                       <div className="text-[10px] text-slate-400">
                         HTTP:{item.httpPort} | RTSP:{item.rtspPort}
                       </div>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
+                      {item.subnetMask || '-'}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
+                      {item.gateway || '-'}
+                    </td>
+                    <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
+                      {item.firmware || '-'}
+                    </td>
+                    <td className="py-3 px-3">
                       <span className="font-semibold text-slate-800">{item.resolution}</span>
-                      <div className="text-[10px] text-slate-500">{item.fps} FPS</div>
                     </td>
-                    <td className="py-3 px-4">
-                      <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded-xs border border-indigo-200">
-                        {item.encoding}
-                      </span>
-                      <div className="text-[10px] text-slate-500 mt-0.5">
-                        {item.bitrateType} {item.bitrateKbps} Kbps
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-slate-800">
+                    <td className="py-3 px-3 font-semibold text-slate-800 whitespace-nowrap">
                       <div>{item.nvrName}</div>
                       <div className="text-[10px] font-mono text-blue-600 font-bold">
                         Channel {item.nvrChannel}
@@ -398,7 +401,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingItem ? 'แก้ไขการตั้งค่ากล้อง CCTV' : 'เพิ่มการตั้งค่ากล้อง CCTV'}
-        subtitle="4. ตารางการตั้งค่ากล้อง CCTV (Resolution, Bitrate, Encoding, NVR)"
+        subtitle="4. ตารางการตั้งค่ากล้อง CCTV (IP, Subnet Mask, Gateway, Firmware, Resolution, NVR)"
       >
         <form onSubmit={handleSubmit} className="space-y-4 text-slate-800">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -469,6 +472,30 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             </div>
 
             <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Subnet Mask</label>
+              <input
+                type="text"
+                placeholder="เช่น 255.255.255.0"
+                value={form.subnetMask || ''}
+                onChange={(e) => setForm({ ...form, subnetMask: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Gateway</label>
+              <input
+                type="text"
+                placeholder="เช่น 192.168.20.1"
+                value={form.gateway || ''}
+                onChange={(e) => setForm({ ...form, gateway: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">HTTP Port</label>
               <input
                 type="number"
@@ -487,9 +514,20 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
               />
             </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Firmware</label>
+              <input
+                type="text"
+                placeholder="เช่น V5.7.15 build 240618"
+                value={form.firmware || ''}
+                onChange={(e) => setForm({ ...form, firmware: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+              />
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">ความละเอียด</label>
               <select
@@ -505,44 +543,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Frame Rate (FPS)</label>
-              <input
-                type="number"
-                value={form.fps}
-                onChange={(e) => setForm({ ...form, fps: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">การบีบอัดภาพ</label>
-              <select
-                value={form.encoding}
-                onChange={(e) =>
-                  setForm({ ...form, encoding: e.target.value as CctvConfig['encoding'] })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              >
-                <option value="H.265+">H.265+ (Smart Codec)</option>
-                <option value="H.265">H.265 Standard</option>
-                <option value="H.264+">H.264+</option>
-                <option value="H.264">H.264 Legacy</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Bitrate (Kbps)</label>
-              <input
-                type="number"
-                value={form.bitrateKbps}
-                onChange={(e) => setForm({ ...form, bitrateKbps: Number(e.target.value) })}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 เชื่อมต่อ NVR เครื่องไหน
@@ -566,22 +566,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                 onChange={(e) => setForm({ ...form, nvrChannel: Number(e.target.value) })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">โหมดการเก็บบันทึก</label>
-              <select
-                value={form.recordingMode}
-                onChange={(e) =>
-                  setForm({ ...form, recordingMode: e.target.value as CctvConfig['recordingMode'] })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 cursor-pointer"
-              >
-                <option value="Continuous">Continuous (บันทึกตลอด 24ชม.)</option>
-                <option value="Motion Detection">Motion Detection (ตรวจจับความเคลื่อนไหว)</option>
-                <option value="AI Event / Line Crossing">AI Event / Line Crossing</option>
-                <option value="Schedule">Schedule (ตามตารางเวลา)</option>
-              </select>
             </div>
           </div>
 
@@ -659,7 +643,7 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         isOpen={isPdfModalOpen}
         onClose={() => setIsPdfModalOpen(false)}
         title="ตารางการตั้งค่ากล้องวงจรปิด CCTV (CCTV Camera Configuration Table)"
-        subtitle="ตารางรายละเอียดตำแหน่ง IP Address, พอร์ต, ความละเอียด, การเข้ารหัส, Bitrate และ NVR Target"
+        subtitle="ตารางรายละเอียดตำแหน่ง IP Address, Subnet Mask, Gateway, Firmware, พอร์ต, ความละเอียด และ NVR Target"
         projectId={projectId}
         data={filteredItems}
         summaryStats={{
@@ -673,8 +657,10 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
           { header: 'ตำแหน่งติดตั้ง', accessor: (item) => item.location },
           { header: 'ประเภทกล้อง', accessor: (item) => item.cameraType },
           { header: 'IP Address', accessor: (item) => item.ipAddress, className: 'font-mono font-bold text-blue-900' },
-          { header: 'ความละเอียด / FPS', accessor: (item) => `${item.resolution} (${item.fps} FPS)` },
-          { header: 'การบันทึก / Bitrate', accessor: (item) => `${item.recordingMode} / ${item.encoding} (${item.bitrateKbps} Kbps)` },
+          { header: 'Subnet Mask', accessor: (item) => item.subnetMask || '-', className: 'font-mono' },
+          { header: 'Gateway', accessor: (item) => item.gateway || '-', className: 'font-mono' },
+          { header: 'Firmware', accessor: (item) => item.firmware || '-', className: 'font-mono' },
+          { header: 'ความละเอียด', accessor: (item) => item.resolution },
           { header: 'เครื่องบันทึก NVR', accessor: (item) => item.nvrName || '-', className: 'font-semibold' },
           { header: 'สถานะ', accessor: (item) => item.commissionStatus, className: 'font-bold' },
         ]}

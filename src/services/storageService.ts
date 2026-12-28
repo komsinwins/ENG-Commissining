@@ -1178,7 +1178,15 @@ export const StorageService = {
           location: cam.location,
           modelBrand: `${cam.cameraType} (${cam.resolution})`,
           ipAddress: cam.ipAddress,
-          details: `ดึงข้อมูลจากตารางกล้อง CCTV | Resolution: ${cam.resolution} | FPS: ${cam.fps} | Encoding: ${cam.encoding}`,
+          details: [
+            `ดึงข้อมูลจากตารางกล้อง CCTV`,
+            `Resolution: ${cam.resolution}`,
+            cam.subnetMask ? `Subnet: ${cam.subnetMask}` : '',
+            cam.gateway ? `Gateway: ${cam.gateway}` : '',
+            cam.firmware ? `Firmware: ${cam.firmware}` : '',
+          ]
+            .filter(Boolean)
+            .join(' | '),
           handoverStatus: cam.commissionStatus || 'Passed',
           inspectedBy: '',
           inspectionDate: new Date().toISOString().split('T')[0],

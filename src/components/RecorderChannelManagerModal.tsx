@@ -26,7 +26,7 @@ export const RecorderChannelManagerModal: React.FC<RecorderChannelManagerModalPr
       isOpen={isOpen}
       onClose={onClose}
       title={`ตารางการตั้งค่ากล้องและช่องสัญญาณ — ${recorder.recorderName}`}
-      subtitle={`ตั้งค่า Main Stream, Sub Stream (ขนาดภาพ, เฟรมเรท, แบนด์วิดท์, การบีบอัด, การบันทึกเสียง) และภาพจุดติดตั้ง/มุมภาพ · IP: ${recorder.ipAddress}`}
+      subtitle={`ตั้งค่า Main Stream, Sub Stream (ขนาดภาพ, เฟรมเรท, แบนด์วิดท์, การบีบอัด, การบันทึกเสียง) · IP: ${recorder.ipAddress}`}
       maxWidth="6xl"
     >
       <div className="space-y-4">
