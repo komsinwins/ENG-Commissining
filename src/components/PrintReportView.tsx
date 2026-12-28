@@ -1252,9 +1252,6 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                         {cctvReportFields.serialNumber && (
                           <th className="p-2 border-r border-slate-300">ซีเรียลนัมเบอร์</th>
                         )}
-                        {cctvReportFields.cameraDetails && (
-                          <th className="p-2 border-r border-slate-300">รายละเอียดกล้อง</th>
-                        )}
                         {cctvReportFields.location && (
                           <th className="p-2 border-r border-slate-300">จุดติดตั้ง</th>
                         )}
@@ -1312,11 +1309,6 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                           {cctvReportFields.serialNumber && (
                             <td className="p-2 border-r border-slate-200 font-mono whitespace-nowrap">
                               {c.serialNumber || '-'}
-                            </td>
-                          )}
-                          {cctvReportFields.cameraDetails && (
-                            <td className="p-2 border-r border-slate-200">
-                              {c.cameraDetails || '-'}
                             </td>
                           )}
                           {cctvReportFields.location && (
@@ -1423,11 +1415,6 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               .join(' | ')}
                           </div>
                         </div>
-                        {cctvReportFields.cameraDetails && cam.cameraDetails && (
-                          <div className="text-[10px] text-slate-600 mb-2">
-                            {cam.cameraDetails}
-                          </div>
-                        )}
 
                         <div
                           className={`grid gap-3 ${

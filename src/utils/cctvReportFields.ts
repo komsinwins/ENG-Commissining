@@ -3,7 +3,6 @@ export type CctvReportFieldKey =
   | 'brand'
   | 'model'
   | 'serialNumber'
-  | 'cameraDetails'
   | 'location'
   | 'ipAddress'
   | 'subnetMask'
@@ -32,7 +31,6 @@ export const CCTV_REPORT_FIELD_OPTIONS: CctvReportFieldOption[] = [
   { key: 'brand', label: 'ยี่ห้อ', group: 'table' },
   { key: 'model', label: 'รุ่น', group: 'table' },
   { key: 'serialNumber', label: 'ซีเรียลนัมเบอร์', group: 'table' },
-  { key: 'cameraDetails', label: 'รายละเอียดกล้อง', group: 'table' },
   { key: 'location', label: 'จุดติดตั้ง', group: 'table' },
   { key: 'ipAddress', label: 'IP Address', group: 'table' },
   { key: 'subnetMask', label: 'Subnet Mask', group: 'table' },
@@ -54,7 +52,6 @@ export const DEFAULT_CCTV_REPORT_FIELDS: CctvReportFields = {
   brand: true,
   model: true,
   serialNumber: true,
-  cameraDetails: true,
   location: true,
   ipAddress: true,
   subnetMask: true,
@@ -76,7 +73,6 @@ export const ALL_CCTV_REPORT_FIELDS: CctvReportFields = {
   brand: true,
   model: true,
   serialNumber: true,
-  cameraDetails: true,
   location: true,
   ipAddress: true,
   subnetMask: true,

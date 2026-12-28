@@ -1178,7 +1178,6 @@ export const StorageService = {
           location: cam.location,
           modelBrand:
             [cam.brand, cam.model].filter(Boolean).join(' ') ||
-            cam.cameraDetails ||
             `${cam.cameraType} (${cam.resolution})`,
           ipAddress: cam.ipAddress,
           installationImage: cam.installationImage || '',
@@ -1188,7 +1187,6 @@ export const StorageService = {
             cam.brand ? `ยี่ห้อ: ${cam.brand}` : '',
             cam.model ? `รุ่น: ${cam.model}` : '',
             cam.serialNumber ? `S/N: ${cam.serialNumber}` : '',
-            cam.cameraDetails ? `รายละเอียด: ${cam.cameraDetails}` : '',
             `Resolution: ${cam.resolution}`,
             cam.subnetMask ? `Subnet: ${cam.subnetMask}` : '',
             cam.gateway ? `Gateway: ${cam.gateway}` : '',

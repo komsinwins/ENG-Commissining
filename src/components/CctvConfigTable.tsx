@@ -18,6 +18,8 @@ import {
   X,
   SlidersHorizontal,
   Link2,
+  Layers,
+  AlertCircle,
 } from 'lucide-react';
 import { CctvConfig, CommissionStatus, Equipment } from '../types';
 import { StorageService } from '../services/storageService';
@@ -52,7 +54,6 @@ const DEFAULT_FORM: Partial<CctvConfig> = {
   brand: '',
   model: '',
   serialNumber: '',
-  cameraDetails: '',
   location: '',
   cameraType: 'Dome',
   ipAddress: '',
@@ -72,6 +73,30 @@ const DEFAULT_FORM: Partial<CctvConfig> = {
   commissionStatus: 'Passed',
   notes: '',
 };
+
+const IP_REGEX = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+function incrementIpAddress(baseIp: string, offset: number): { ip: string; overflow: boolean } {
+  const trimmed = baseIp.trim();
+  const match = IP_REGEX.exec(trimmed);
+  if (!match) return { ip: trimmed, overflow: false };
+  const [, a, b, c, d] = match;
+  const o1 = Number(a);
+  const o2 = Number(b);
+  const o3 = Number(c);
+  const o4 = Number(d);
+  if ([o1, o2, o3, o4].some((n) => n > 255)) return { ip: trimmed, overflow: true };
+  const nextLast = o4 + offset;
+  if (nextLast > 255) {
+    return { ip: `${o1}.${o2}.${o3}.255`, overflow: true };
+  }
+  return { ip: `${o1}.${o2}.${o3}.${nextLast}`, overflow: false };
+}
+
+function formatCameraName(prefix: string, num: number, padDigits: number): string {
+  const padded = String(num).padStart(padDigits, '0');
+  return `${prefix}${padded}`;
+}
 
 export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   projectId,
@@ -94,6 +119,40 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   const [cameraTypeError, setCameraTypeError] = useState('');
   const [equipmentFilterMode, setEquipmentFilterMode] = useState<'CCTV' | 'ALL'>('CCTV');
   const [equipmentSearchQuery, setEquipmentSearchQuery] = useState('');
+
+  // Report field selector panel & row selection checkboxes
+  const [showReportFieldPanel, setShowReportFieldPanel] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [batchNotice, setBatchNotice] = useState<string>('');
+
+  // Batch add modal state
+  const [isBatchAddOpen, setIsBatchAddOpen] = useState(false);
+  const [batchMode, setBatchMode] = useState<'EQUIPMENT' | 'MANUAL'>('EQUIPMENT');
+  const [batchEqFilterMode, setBatchEqFilterMode] = useState<'CCTV' | 'ALL'>('CCTV');
+  const [batchEqSearch, setBatchEqSearch] = useState('');
+  const [batchSelectedEqIds, setBatchSelectedEqIds] = useState<Set<string>>(() => new Set());
+  const [batchCount, setBatchCount] = useState<number>(4);
+  const [batchPrefix, setBatchPrefix] = useState<string>('CAM-FL01-');
+  const [batchStartNo, setBatchStartNo] = useState<number>(1);
+  const [batchPadDigits, setBatchPadDigits] = useState<number>(2);
+  const [batchStartIp, setBatchStartIp] = useState<string>('192.168.20.101');
+  const [batchSubnetMask, setBatchSubnetMask] = useState<string>('255.255.255.0');
+  const [batchGateway, setBatchGateway] = useState<string>('192.168.20.1');
+  const [batchFirmware, setBatchFirmware] = useState<string>('');
+  const [batchBrand, setBatchBrand] = useState<string>('');
+  const [batchModel, setBatchModel] = useState<string>('');
+  const [batchDefaultLocation, setBatchDefaultLocation] = useState<string>('');
+  const [batchBulkLines, setBatchBulkLines] = useState<string>('');
+  const [batchCameraType, setBatchCameraType] = useState<string>('Dome');
+  const [batchResolution, setBatchResolution] = useState<string>('4K / 8MP (3840x2160)');
+  const [batchHttpPort, setBatchHttpPort] = useState<number>(80);
+  const [batchRtspPort, setBatchRtspPort] = useState<number>(554);
+  const [batchNvrName, setBatchNvrName] = useState<string>('NVR-MAIN-SERVER');
+  const [batchStartChannel, setBatchStartChannel] = useState<number>(1);
+  const [batchUsername, setBatchUsername] = useState<string>('admin');
+  const [batchPassword, setBatchPassword] = useState<string>('P@ssw0rd2026!');
+  const [batchStatus, setBatchStatus] = useState<CommissionStatus>('Passed');
+  const [batchError, setBatchError] = useState<string>('');
 
   const [form, setForm] = useState<Partial<CctvConfig>>(DEFAULT_FORM);
 
@@ -245,7 +304,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         (item.brand || '').toLowerCase().includes(q) ||
         (item.model || '').toLowerCase().includes(q) ||
         (item.serialNumber || '').toLowerCase().includes(q) ||
-        (item.cameraDetails || '').toLowerCase().includes(q) ||
         item.location.toLowerCase().includes(q) ||
         item.ipAddress.toLowerCase().includes(q) ||
         (item.subnetMask || '').toLowerCase().includes(q) ||
@@ -258,6 +316,279 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       return matchSearch && matchStatus;
     });
   }, [cctvList, searchTerm, selectedStatus]);
+
+  const reportItems = useMemo(() => {
+    if (selectedIds.size === 0) return filteredItems;
+    return filteredItems.filter((item) => selectedIds.has(item.id));
+  }, [filteredItems, selectedIds]);
+
+  const allFilteredSelected =
+    filteredItems.length > 0 && filteredItems.every((item) => selectedIds.has(item.id));
+  const someFilteredSelected =
+    filteredItems.some((item) => selectedIds.has(item.id)) && !allFilteredSelected;
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        filteredItems.forEach((item) => next.delete(item.id));
+      } else {
+        filteredItems.forEach((item) => next.add(item.id));
+      }
+      return next;
+    });
+  };
+
+  const clearRowSelection = () => setSelectedIds(new Set());
+
+  const selectedFieldCount = useMemo(
+    () => CCTV_REPORT_FIELD_OPTIONS.filter((opt) => reportFields[opt.key]).length,
+    [reportFields]
+  );
+
+  // Batch add equipment list & preview generation
+  const batchBaseEquipments = useMemo(() => {
+    if (batchEqFilterMode === 'ALL') return projectEquipments;
+    const cctvOnly = projectEquipments.filter((eq) => {
+      const hay = `${eq.systemType} ${eq.deviceType} ${eq.model} ${eq.details || ''}`.toLowerCase();
+      return (
+        eq.systemType === 'CCTV' ||
+        hay.includes('กล้อง') ||
+        hay.includes('camera') ||
+        hay.includes('cctv') ||
+        hay.includes('dome') ||
+        hay.includes('bullet') ||
+        hay.includes('ptz')
+      );
+    });
+    return cctvOnly.length > 0 ? cctvOnly : projectEquipments;
+  }, [projectEquipments, batchEqFilterMode]);
+
+  const batchSelectableEquipments = useMemo(() => {
+    const q = batchEqSearch.toLowerCase().trim();
+    if (!q) return batchBaseEquipments;
+    return batchBaseEquipments.filter((eq) => {
+      return (
+        (eq.serialNumber || '').toLowerCase().includes(q) ||
+        (eq.brand || '').toLowerCase().includes(q) ||
+        (eq.model || '').toLowerCase().includes(q) ||
+        (eq.deviceType || '').toLowerCase().includes(q) ||
+        (eq.location || '').toLowerCase().includes(q) ||
+        (eq.installationArea || '').toLowerCase().includes(q) ||
+        (eq.assetNumber || '').toLowerCase().includes(q)
+      );
+    });
+  }, [batchBaseEquipments, batchEqSearch]);
+
+  const parsedBulkLines = useMemo(() => {
+    return batchBulkLines
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split(/[|\t]/).map((p) => p.trim());
+        return {
+          serialNumber: parts[0] || '',
+          location: parts[1] || '',
+        };
+      });
+  }, [batchBulkLines]);
+
+  const batchPreview = useMemo(() => {
+    const items: Array<{
+      cameraId: string;
+      brand: string;
+      model: string;
+      serialNumber: string;
+      location: string;
+      equipmentId: string;
+      ipAddress: string;
+      nvrChannel: number;
+      ipOverflow: boolean;
+    }> = [];
+
+    if (batchMode === 'EQUIPMENT') {
+      const chosen = projectEquipments.filter((eq) => batchSelectedEqIds.has(eq.id));
+      chosen.forEach((eq, idx) => {
+        const ipRes = incrementIpAddress(batchStartIp, idx);
+        items.push({
+          equipmentId: eq.id,
+          cameraId: formatCameraName(batchPrefix, batchStartNo + idx, batchPadDigits),
+          brand: (eq.brand || batchBrand || '').trim(),
+          model: (eq.model || batchModel || '').trim(),
+          serialNumber: (eq.serialNumber || '').trim(),
+          location: (eq.location || eq.installationArea || batchDefaultLocation || '').trim(),
+          ipAddress: ipRes.ip,
+          nvrChannel: batchStartChannel + idx,
+          ipOverflow: ipRes.overflow,
+        });
+      });
+    } else {
+      const effectiveCount =
+        parsedBulkLines.length > 0
+          ? Math.min(100, parsedBulkLines.length)
+          : Math.max(0, Math.min(100, Math.floor(Number(batchCount) || 0)));
+      for (let idx = 0; idx < effectiveCount; idx++) {
+        const line = parsedBulkLines[idx];
+        const ipRes = incrementIpAddress(batchStartIp, idx);
+        items.push({
+          equipmentId: '',
+          cameraId: formatCameraName(batchPrefix, batchStartNo + idx, batchPadDigits),
+          brand: batchBrand.trim(),
+          model: batchModel.trim(),
+          serialNumber: line ? line.serialNumber : '',
+          location: (line?.location || batchDefaultLocation || '').trim(),
+          ipAddress: ipRes.ip,
+          nvrChannel: batchStartChannel + idx,
+          ipOverflow: ipRes.overflow,
+        });
+      }
+    }
+
+    return {
+      items,
+      hasIpOverflow: items.some((i) => i.ipOverflow),
+    };
+  }, [
+    batchMode,
+    projectEquipments,
+    batchSelectedEqIds,
+    parsedBulkLines,
+    batchCount,
+    batchPrefix,
+    batchStartNo,
+    batchPadDigits,
+    batchStartIp,
+    batchBrand,
+    batchModel,
+    batchDefaultLocation,
+    batchStartChannel,
+  ]);
+
+  const handleOpenBatchAdd = () => {
+    const nextNum = cctvList.length + 1;
+    // Detect last camera IP prefix/octet if available
+    let nextIp = `192.168.20.${Math.min(254, 100 + nextNum)}`;
+    if (cctvList.length > 0) {
+      const last = cctvList[cctvList.length - 1];
+      const match = IP_REGEX.exec((last.ipAddress || '').trim());
+      if (match) {
+        const inc = incrementIpAddress(last.ipAddress, 1);
+        if (!inc.overflow) nextIp = inc.ip;
+      }
+    }
+    const maxCh = cctvList.reduce((acc, c) => Math.max(acc, Number(c.nvrChannel) || 0), 0);
+    setBatchStartNo(nextNum);
+    setBatchStartIp(nextIp);
+    setBatchStartChannel(maxCh + 1);
+    setBatchCameraType(cameraTypes[0] || 'Dome');
+    setBatchSelectedEqIds(new Set());
+    setBatchEqSearch('');
+    setBatchEqFilterMode('CCTV');
+    setBatchBulkLines('');
+    setBatchError('');
+    setBatchMode(projectEquipments.length > 0 ? 'EQUIPMENT' : 'MANUAL');
+    setIsBatchAddOpen(true);
+  };
+
+  const toggleBatchEqId = (eqId: string) => {
+    setBatchSelectedEqIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(eqId)) next.delete(eqId);
+      else next.add(eqId);
+      return next;
+    });
+    if (batchError) setBatchError('');
+  };
+
+  const handleToggleSelectAllBatchEq = () => {
+    const visibleIds = batchSelectableEquipments.map((eq) => eq.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => batchSelectedEqIds.has(id));
+    setBatchSelectedEqIds((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+    if (batchError) setBatchError('');
+  };
+
+  const handleBatchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!batchPrefix.trim()) {
+      setBatchError('กรุณาระบุคำนำหน้าชื่อกล้อง (เช่น CAM-FL01-)');
+      return;
+    }
+    if (batchPreview.items.length === 0) {
+      setBatchError(
+        batchMode === 'EQUIPMENT'
+          ? 'กรุณาเลือกอุปกรณ์อย่างน้อย 1 รายการ'
+          : 'กรุณาระบุจำนวนกล้องอย่างน้อย 1 ตัว หรือกรอกรายการ S/N'
+      );
+      return;
+    }
+    if (!IP_REGEX.test(batchStartIp.trim())) {
+      setBatchError('รูปแบบ IP Address เริ่มต้นไม่ถูกต้อง (เช่น 192.168.20.101)');
+      return;
+    }
+
+    const baseTs = Date.now();
+    batchPreview.items.forEach((row, idx) => {
+      const newItem: CctvConfig = {
+        id: `cctv-${baseTs}-${idx}`,
+        projectId,
+        equipmentId: row.equipmentId,
+        cameraId: row.cameraId,
+        brand: row.brand,
+        model: row.model,
+        serialNumber: row.serialNumber,
+        location: row.location || '-',
+        cameraType: batchCameraType || cameraTypes[0] || 'Dome',
+        ipAddress: row.ipAddress,
+        subnetMask: batchSubnetMask.trim(),
+        gateway: batchGateway.trim(),
+        macAddress: '',
+        firmware: batchFirmware.trim(),
+        httpPort: Number(batchHttpPort) || 80,
+        rtspPort: Number(batchRtspPort) || 554,
+        resolution: batchResolution || '4K / 8MP (3840x2160)',
+        nvrName: (batchNvrName || 'NVR-MAIN-SERVER').trim(),
+        nvrChannel: row.nvrChannel,
+        streamUrl: `rtsp://${batchUsername || 'admin'}:${batchPassword || ''}@${
+          row.ipAddress
+        }:${Number(batchRtspPort) || 554}/h264/ch1/main`,
+        username: batchUsername || 'admin',
+        password: batchPassword || '',
+        installationImage: '',
+        viewAngleImage: '',
+        commissionStatus: batchStatus,
+        notes: '',
+      };
+      StorageService.saveCctv(newItem);
+    });
+
+    const addedCount = batchPreview.items.length;
+    setIsBatchAddOpen(false);
+    setBatchSelectedEqIds(new Set());
+    setBatchBulkLines('');
+    setBatchNotice(`เพิ่มข้อมูลกล้อง CCTV สำเร็จจำนวน ${addedCount} ตัวเรียบร้อยแล้ว`);
+    onRefresh();
+  };
 
   const updateReportFields = (next: CctvReportFields) => {
     setReportFields(next);
@@ -293,7 +624,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       brand: item.brand || '',
       model: item.model || '',
       serialNumber: item.serialNumber || '',
-      cameraDetails: item.cameraDetails || '',
       subnetMask: item.subnetMask || '',
       gateway: item.gateway || '',
       macAddress: item.macAddress || '',
@@ -353,7 +683,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       brand: (form.brand || '').trim(),
       model: (form.model || '').trim(),
       serialNumber: (form.serialNumber || '').trim(),
-      cameraDetails: (form.cameraDetails || '').trim(),
       location: (form.location || '').trim(),
       cameraType: form.cameraType || cameraTypes[0] || 'Dome',
       ipAddress: form.ipAddress.trim(),
@@ -383,6 +712,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
   const handleDelete = (id: string) => {
     StorageService.deleteCctv(id);
     setConfirmDeleteId(null);
+    setSelectedIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
     onRefresh();
   };
 
@@ -392,7 +727,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       'ยี่ห้อ',
       'รุ่น',
       'ซีเรียลนัมเบอร์ (S/N)',
-      'รายละเอียดกล้อง',
       'จุดติดตั้ง',
       'ประเภทกล้อง',
       'IP Address',
@@ -413,12 +747,11 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
       'หมายเหตุ',
     ];
 
-    const rows = filteredItems.map((item) => [
+    const rows = reportItems.map((item) => [
       item.cameraId,
       item.brand || '',
       item.model || '',
       item.serialNumber || '',
-      item.cameraDetails || '',
       item.location,
       item.cameraType,
       item.ipAddress,
@@ -507,12 +840,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         header: 'ซีเรียลนัมเบอร์',
         accessor: (item) => item.serialNumber || '-',
         className: 'font-mono whitespace-nowrap',
-      });
-    }
-    if (reportFields.cameraDetails) {
-      cols.push({
-        header: 'รายละเอียดกล้อง',
-        accessor: (item) => item.cameraDetails || '-',
       });
     }
     if (reportFields.location) {
@@ -605,12 +932,12 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
   const camerasWithSelectedPhotos = useMemo(() => {
     if (!showAnyPhotoInPdf) return [];
-    return filteredItems.filter(
+    return reportItems.filter(
       (item) =>
         (showInstallPhotosInPdf && item.installationImage) ||
         (showViewPhotosInPdf && item.viewAngleImage)
     );
-  }, [filteredItems, showAnyPhotoInPdf, showInstallPhotosInPdf, showViewPhotosInPdf]);
+  }, [reportItems, showAnyPhotoInPdf, showInstallPhotosInPdf, showViewPhotosInPdf]);
 
   const pdfFieldSelector = (
     <div className="space-y-2 text-xs">
@@ -693,23 +1020,59 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
+            onClick={() => setShowReportFieldPanel((prev) => !prev)}
+            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 border cursor-pointer ${
+              showReportFieldPanel
+                ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                : 'bg-blue-50 hover:bg-blue-100 text-blue-800 border-blue-200'
+            }`}
+            title="เลือกรายการข้อมูลและภาพถ่ายที่จะนำไปแสดงในรายงาน"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>เลือกรายการแสดงรายงาน</span>
+            <span
+              className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                showReportFieldPanel
+                  ? 'bg-white/20 text-white'
+                  : 'bg-blue-200/70 text-blue-900'
+              }`}
+            >
+              {selectedFieldCount}/{CCTV_REPORT_FIELD_OPTIONS.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleExportCSV}
             className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 border border-slate-200 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-600" />
-            <span>Export CSV</span>
+            <span>{selectedIds.size > 0 ? `Export CSV (${reportItems.length})` : 'Export CSV'}</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setIsPdfModalOpen(true)}
             className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 border border-rose-200 shadow-2xs cursor-pointer"
             title="ส่งออกตารางตั้งค่ากล้อง CCTV เป็น PDF พร้อมเลือกข้อมูลที่จะแสดงได้"
           >
             <Printer className="w-3.5 h-3.5 text-rose-600" />
-            <span>Export PDF</span>
+            <span>{selectedIds.size > 0 ? `Export PDF (${reportItems.length})` : 'Export PDF'}</span>
           </button>
 
           <button
+            type="button"
+            onClick={handleOpenBatchAdd}
+            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+            title="เพิ่มกล้อง CCTV หลายตัวพร้อมกัน"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>เพิ่มหลายตัวพร้อมกัน</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleOpenAdd}
             className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
@@ -719,17 +1082,102 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         </div>
       </div>
 
+      {/* Inline Batch Success Notice */}
+      {batchNotice && (
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{batchNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBatchNotice('')}
+            className="p-1 text-emerald-700 hover:bg-emerald-100 rounded cursor-pointer"
+            title="ปิดการแจ้งเตือน"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Collapsible Report Field Selector Panel */}
+      {showReportFieldPanel && (
+        <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl shadow-2xs space-y-2">
+          {pdfFieldSelector}
+          <p className="text-[11px] text-blue-800/80">
+            การเลือกนี้จะซิงค์อัตโนมัติกับหน้าต่าง Export PDF และรายงานพิมพ์ทั้งหมด (Print Report) รวมถึงสามารถติ๊กเลือกเฉพาะกล้องที่ต้องการในตารางด้านล่างได้
+          </p>
+        </div>
+      )}
+
+      {/* Selected Rows Report Banner */}
+      {selectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900">
+          <div className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
+            <span>
+              เลือกไว้ <strong className="font-mono">{reportItems.length}</strong> กล้อง
+              {selectedIds.size !== reportItems.length && (
+                <span className="text-indigo-700 font-normal">
+                  {' '}
+                  (จากที่ติ๊กทั้งหมด {selectedIds.size} รายการตามตัวกรองปัจจุบัน)
+                </span>
+              )}{' '}
+              — Export PDF / CSV จะแสดงเฉพาะกล้องที่เลือก
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {!allFilteredSelected && (
+              <button
+                type="button"
+                onClick={toggleSelectAllFiltered}
+                className="px-2.5 py-1 bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg font-semibold cursor-pointer"
+              >
+                เลือกทั้งหมดที่แสดง ({filteredItems.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={clearRowSelection}
+              className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg font-semibold cursor-pointer"
+            >
+              ล้างการเลือก
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsPdfModalOpen(true)}
+              className="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Export PDF ({reportItems.length} กล้อง)</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-800 text-slate-200 font-bold uppercase tracking-wider text-[11px]">
+                <th className="py-3 px-3 text-center w-10">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    ref={(el) => {
+                      if (el) el.indeterminate = someFilteredSelected;
+                    }}
+                    onChange={toggleSelectAllFiltered}
+                    disabled={filteredItems.length === 0}
+                    title="เลือกกล้องทั้งหมดที่แสดงสำหรับรายงาน"
+                    className="rounded accent-blue-500 cursor-pointer disabled:opacity-40"
+                  />
+                </th>
                 <th className="py-3 px-3 whitespace-nowrap">ชื่อกล้อง</th>
                 <th className="py-3 px-3 whitespace-nowrap">ยี่ห้อ</th>
                 <th className="py-3 px-3 whitespace-nowrap">รุ่น</th>
                 <th className="py-3 px-3 whitespace-nowrap">ซีเรียลนัมเบอร์</th>
-                <th className="py-3 px-3 min-w-[180px]">รายละเอียดกล้อง</th>
                 <th className="py-3 px-3 min-w-[140px]">จุดติดตั้ง</th>
                 <th className="py-3 px-3 whitespace-nowrap">ชนิดกล้อง</th>
                 <th className="py-3 px-3 whitespace-nowrap">IP Address (Port)</th>
@@ -754,8 +1202,24 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                filteredItems.map((item) => {
+                  const isChecked = selectedIds.has(item.id);
+                  return (
+                  <tr
+                    key={item.id}
+                    className={`transition-colors ${
+                      isChecked ? 'bg-indigo-50/60 hover:bg-indigo-50' : 'hover:bg-slate-50/80'
+                    }`}
+                  >
+                    <td className="py-3 px-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectRow(item.id)}
+                        title={`เลือก ${item.cameraId} เพื่อแสดงในรายงาน`}
+                        className="rounded accent-indigo-600 cursor-pointer"
+                      />
+                    </td>
                     <td className="py-3 px-3 font-mono font-bold text-blue-700 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <Video className="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -770,13 +1234,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                     </td>
                     <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">
                       {item.serialNumber || <span className="text-slate-300">-</span>}
-                    </td>
-                    <td className="py-3 px-3 text-slate-700 max-w-[240px]">
-                      {item.cameraDetails ? (
-                        <span className="leading-snug block">{item.cameraDetails}</span>
-                      ) : (
-                        <span className="text-slate-300">-</span>
-                      )}
                     </td>
                     <td className="py-3 px-3 font-bold text-slate-900">{item.location}</td>
                     <td className="py-3 px-3 whitespace-nowrap">
@@ -954,7 +1411,8 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                       )}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1358,19 +1816,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              รายละเอียดกล้อง (เลนส์ / IR / สเปกเพิ่มเติม)
-            </label>
-            <input
-              type="text"
-              placeholder="เช่น 8MP Dome เลนส์ 2.8mm IR 30m PoE"
-              value={form.cameraDetails || ''}
-              onChange={(e) => setForm({ ...form, cameraDetails: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1673,6 +2118,561 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         </form>
       </Modal>
 
+      {/* Batch Add Multiple Cameras Modal */}
+      <Modal
+        isOpen={isBatchAddOpen}
+        onClose={() => setIsBatchAddOpen(false)}
+        title="เพิ่มกล้อง CCTV หลายตัวพร้อมกัน"
+        subtitle="เลือกได้ทั้งแบบดึงหลายรายการจากตารางอุปกรณ์สินค้า หรือแบบกำหนดจำนวนพร้อมรันชื่อกล้องและ IP อัตโนมัติ"
+        maxWidth="4xl"
+      >
+        <form onSubmit={handleBatchSubmit} className="space-y-4 text-slate-800">
+          {/* Mode Tabs */}
+          <div className="flex flex-wrap gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
+            <button
+              type="button"
+              onClick={() => {
+                setBatchMode('EQUIPMENT');
+                setBatchError('');
+              }}
+              className={`flex-1 min-w-[200px] py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                batchMode === 'EQUIPMENT'
+                  ? 'bg-white text-indigo-700 shadow-xs border border-indigo-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              <span>เลือกหลายรายการจากตารางอุปกรณ์โครงการ ({projectEquipments.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBatchMode('MANUAL');
+                setBatchError('');
+              }}
+              className={`flex-1 min-w-[200px] py-2 px-3 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                batchMode === 'MANUAL'
+                  ? 'bg-white text-emerald-700 shadow-xs border border-emerald-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>กำหนดจำนวนเอง / วางรายการ S/N</span>
+            </button>
+          </div>
+
+          {batchMode === 'EQUIPMENT' ? (
+            <div className="p-3.5 bg-indigo-50/60 border border-indigo-200 rounded-xl space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-indigo-900">
+                  เลือกอุปกรณ์ที่ต้องการเพิ่มเป็นกล้อง ({batchSelectedEqIds.size} รายการที่เลือก)
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center rounded-lg border border-indigo-200 bg-white overflow-hidden text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setBatchEqFilterMode('CCTV')}
+                      className={`px-2.5 py-0.5 cursor-pointer ${
+                        batchEqFilterMode === 'CCTV'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-indigo-700 hover:bg-indigo-50'
+                      }`}
+                    >
+                      กลุ่มกล้อง CCTV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBatchEqFilterMode('ALL')}
+                      className={`px-2.5 py-0.5 cursor-pointer ${
+                        batchEqFilterMode === 'ALL'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-indigo-700 hover:bg-indigo-50'
+                      }`}
+                    >
+                      ทั้งหมด ({projectEquipments.length})
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleSelectAllBatchEq}
+                    disabled={batchSelectableEquipments.length === 0}
+                    className="px-2 py-0.5 bg-white hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded text-[11px] font-semibold cursor-pointer disabled:opacity-40"
+                  >
+                    เลือก/ยกเลิกที่แสดง
+                  </button>
+                  {batchSelectedEqIds.size > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setBatchSelectedEqIds(new Set())}
+                      className="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded text-[11px] font-semibold cursor-pointer"
+                    >
+                      ล้างที่เลือก
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {projectEquipments.length === 0 ? (
+                <div className="p-4 text-center text-xs text-indigo-800 bg-white rounded-lg border border-indigo-100">
+                  ยังไม่มีรายการอุปกรณ์สินค้าในโครงการนี้ — สามารถสลับไปแท็บ “กำหนดจำนวนเอง” เพื่อเพิ่มกล้องได้ทันที
+                </div>
+              ) : (
+                <>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={batchEqSearch}
+                      onChange={(e) => setBatchEqSearch(e.target.value)}
+                      placeholder="ค้นหาด้วย S/N, ยี่ห้อ, รุ่น หรือจุดติดตั้ง..."
+                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-indigo-300 rounded-lg font-mono focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                    />
+                    {batchEqSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setBatchEqSearch('')}
+                        className="absolute right-2 top-1.5 p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-52 overflow-y-auto bg-white border border-indigo-200 rounded-lg divide-y divide-slate-100">
+                    {batchSelectableEquipments.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-slate-500">
+                        ไม่พบอุปกรณ์ที่ตรงกับคำค้นหา
+                      </div>
+                    ) : (
+                      batchSelectableEquipments.map((eq) => {
+                        const checked = batchSelectedEqIds.has(eq.id);
+                        const usedBy =
+                          usedEquipmentIds.get(eq.id) ||
+                          (eq.serialNumber
+                            ? usedEquipmentIds.get(`sn:${eq.serialNumber.toLowerCase()}`)
+                            : undefined);
+                        const locText = eq.location || eq.installationArea || '-';
+                        return (
+                          <label
+                            key={eq.id}
+                            className={`flex items-start gap-2.5 px-3 py-2 text-xs cursor-pointer transition-colors ${
+                              checked ? 'bg-indigo-50/90' : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleBatchEqId(eq.id)}
+                              className="mt-0.5 rounded accent-indigo-600 cursor-pointer"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 font-mono font-bold text-slate-900">
+                                <span>{eq.serialNumber ? `S/N: ${eq.serialNumber}` : 'ไม่มี S/N'}</span>
+                                {usedBy && (
+                                  <span className="font-sans text-[10px] font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                                    ใช้งานกับ {usedBy}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-600 truncate">
+                                {[eq.brand, eq.model].filter(Boolean).join(' ') || eq.deviceType} · จุดติดตั้ง: {locText}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-900 mb-1">
+                    จำนวนกล้อง (1–100)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    disabled={parsedBulkLines.length > 0}
+                    value={parsedBulkLines.length > 0 ? parsedBulkLines.length : batchCount}
+                    onChange={(e) => setBatchCount(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}
+                    className="w-full px-3 py-1.5 text-xs bg-white border border-emerald-300 rounded-lg font-mono font-bold disabled:bg-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-900 mb-1">
+                    ยี่ห้อ (ใช้ร่วมกัน)
+                  </label>
+                  <input
+                    type="text"
+                    list="cctv-eq-brands"
+                    placeholder="เช่น Hikvision"
+                    value={batchBrand}
+                    onChange={(e) => setBatchBrand(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs bg-white border border-emerald-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-900 mb-1">
+                    รุ่น (ใช้ร่วมกัน)
+                  </label>
+                  <input
+                    type="text"
+                    list="cctv-eq-models"
+                    placeholder="เช่น DS-2CD2186G2-IS"
+                    value={batchModel}
+                    onChange={(e) => setBatchModel(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs bg-white border border-emerald-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-emerald-900 mb-1">
+                    จุดติดตั้งเริ่มต้น
+                  </label>
+                  <input
+                    type="text"
+                    list="cctv-eq-locations"
+                    placeholder="เช่น โถงทางเดิน ชั้น 1"
+                    value={batchDefaultLocation}
+                    onChange={(e) => setBatchDefaultLocation(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs bg-white border border-emerald-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="text-[11px] font-bold text-emerald-900">
+                    วางรายการ S/N และจุดติดตั้งทีละบรรทัด (ไม่บังคับ) — รูปแบบ:{' '}
+                    <span className="font-mono font-normal text-emerald-800">S/N | จุดติดตั้ง</span>
+                  </label>
+                  {parsedBulkLines.length > 0 && (
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                      อ่านได้ {parsedBulkLines.length} บรรทัด (ใช้จำนวนตามบรรทัดอัตโนมัติ)
+                    </span>
+                  )}
+                </div>
+                <textarea
+                  rows={3}
+                  placeholder={`SN-0001 | โถงลิฟต์ ชั้น 1\nSN-0002 | ประตูทางเข้าหลัก\nSN-0003 | ลานจอดรถฝั่งซ้าย`}
+                  value={batchBulkLines}
+                  onChange={(e) => setBatchBulkLines(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-emerald-300 rounded-lg font-mono focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Shared Auto-Increment & Camera Settings */}
+          <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+            <div className="text-xs font-bold text-slate-800">
+              ตั้งค่าเริ่มต้นและรันหมายเลขอัตโนมัติ (ใช้ร่วมกันทุกตัว)
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  คำนำหน้าชื่อกล้อง <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={batchPrefix}
+                  onChange={(e) => {
+                    setBatchPrefix(e.target.value);
+                    if (batchError) setBatchError('');
+                  }}
+                  placeholder="CAM-FL01-"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  เลขเริ่มต้น
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={batchStartNo}
+                  onChange={(e) => setBatchStartNo(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  หลักตัวเลข
+                </label>
+                <select
+                  value={batchPadDigits}
+                  onChange={(e) => setBatchPadDigits(Number(e.target.value))}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  <option value={1}>1 หลัก (1, 2, 3)</option>
+                  <option value={2}>2 หลัก (01, 02, 03)</option>
+                  <option value={3}>3 หลัก (001, 002, 003)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  IP Address เริ่มต้น <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={batchStartIp}
+                  onChange={(e) => {
+                    setBatchStartIp(e.target.value);
+                    if (batchError) setBatchError('');
+                  }}
+                  placeholder="192.168.20.101"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Subnet Mask</label>
+                <input
+                  type="text"
+                  value={batchSubnetMask}
+                  onChange={(e) => setBatchSubnetMask(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Gateway</label>
+                <input
+                  type="text"
+                  value={batchGateway}
+                  onChange={(e) => setBatchGateway(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Firmware</label>
+                <input
+                  type="text"
+                  placeholder="เช่น V5.7.15"
+                  value={batchFirmware}
+                  onChange={(e) => setBatchFirmware(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">ประเภทกล้อง</label>
+                <select
+                  value={batchCameraType}
+                  onChange={(e) => setBatchCameraType(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  {cameraTypes.map((typeName) => (
+                    <option key={typeName} value={typeName}>
+                      {typeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="col-span-2 sm:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">ความละเอียด</label>
+                <select
+                  value={batchResolution}
+                  onChange={(e) => setBatchResolution(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  <option value="4K / 8MP (3840x2160)">4K / 8MP (3840x2160)</option>
+                  <option value="5MP (2560x1920)">5MP (2560x1920)</option>
+                  <option value="4MP (2560x1440)">4MP (2560x1440)</option>
+                  <option value="1080p Full HD (1920x1080)">1080p Full HD (1920x1080)</option>
+                  <option value="720p HD (1280x720)">720p HD (1280x720)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">HTTP Port</label>
+                <input
+                  type="number"
+                  value={batchHttpPort}
+                  onChange={(e) => setBatchHttpPort(Number(e.target.value) || 80)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">RTSP Port</label>
+                <input
+                  type="number"
+                  value={batchRtspPort}
+                  onChange={(e) => setBatchRtspPort(Number(e.target.value) || 554)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">สถานะ</label>
+                <select
+                  value={batchStatus}
+                  onChange={(e) => setBatchStatus(e.target.value as CommissionStatus)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  <option value="Passed">Passed</option>
+                  <option value="In Progress">In Progress</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Failed">Failed</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">ชื่อเครื่อง NVR</label>
+                <input
+                  type="text"
+                  value={batchNvrName}
+                  onChange={(e) => setBatchNvrName(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  NVR Channel เริ่มต้น
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={batchStartChannel}
+                  onChange={(e) => setBatchStartChannel(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Username</label>
+                <input
+                  type="text"
+                  value={batchUsername}
+                  onChange={(e) => setBatchUsername(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Password</label>
+                <input
+                  type="text"
+                  value={batchPassword}
+                  onChange={(e) => setBatchPassword(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Warnings / Errors */}
+          {batchPreview.hasIpOverflow && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                IP Address หลักสุดท้ายเกิน 255 สำหรับบางรายการ ระบบจะจำกัดไว้ที่ .255 (สามารถแก้ไขแยกแต่ละตัวภายหลังได้)
+              </span>
+            </div>
+          )}
+
+          {batchError && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{batchError}</span>
+            </div>
+          )}
+
+          {/* Live Preview Table */}
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-3 py-2 bg-slate-800 text-white text-xs font-bold flex items-center justify-between">
+              <span>ตัวอย่างรายการที่จะเพิ่ม ({batchPreview.items.length} ตัว)</span>
+              <span className="text-[11px] font-normal text-slate-300">
+                สามารถแก้ไขรายละเอียดและอัปโหลดรูปภาพแยกแต่ละกล้องได้ภายหลัง
+              </span>
+            </div>
+            <div className="max-h-48 overflow-auto">
+              {batchPreview.items.length === 0 ? (
+                <div className="p-4 text-center text-xs text-slate-400">
+                  {batchMode === 'EQUIPMENT'
+                    ? 'กรุณาติ๊กเลือกอุปกรณ์ด้านบนเพื่อดูตัวอย่าง'
+                    : 'กรุณาระบุจำนวนกล้องหรือวางรายการ S/N'}
+                </div>
+              ) : (
+                <table className="w-full text-left text-[11px] border-collapse">
+                  <thead className="bg-slate-100 text-slate-700 font-bold sticky top-0">
+                    <tr>
+                      <th className="py-1.5 px-2.5 border-b border-slate-200">ชื่อกล้อง</th>
+                      <th className="py-1.5 px-2.5 border-b border-slate-200">IP Address</th>
+                      <th className="py-1.5 px-2.5 border-b border-slate-200">NVR CH</th>
+                      <th className="py-1.5 px-2.5 border-b border-slate-200">ยี่ห้อ / รุ่น</th>
+                      <th className="py-1.5 px-2.5 border-b border-slate-200">S/N</th>
+                      <th className="py-1.5 px-2.5 border-b border-slate-200">จุดติดตั้ง</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {batchPreview.items.slice(0, 20).map((row, idx) => (
+                      <tr key={idx} className={row.ipOverflow ? 'bg-amber-50/70' : ''}>
+                        <td className="py-1.5 px-2.5 font-mono font-bold text-blue-700 whitespace-nowrap">
+                          {row.cameraId}
+                        </td>
+                        <td className="py-1.5 px-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                          {row.ipAddress}
+                        </td>
+                        <td className="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">
+                          CH{row.nvrChannel}
+                        </td>
+                        <td className="py-1.5 px-2.5 text-slate-700 whitespace-nowrap">
+                          {[row.brand, row.model].filter(Boolean).join(' ') || '-'}
+                        </td>
+                        <td className="py-1.5 px-2.5 font-mono text-slate-700 whitespace-nowrap">
+                          {row.serialNumber || '-'}
+                        </td>
+                        <td className="py-1.5 px-2.5 text-slate-700">
+                          {row.location || '-'}
+                        </td>
+                      </tr>
+                    ))}
+                    {batchPreview.items.length > 20 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="py-2 px-2.5 text-center text-[11px] font-semibold text-slate-500 bg-slate-50"
+                        >
+                          ...และอีก {batchPreview.items.length - 20} รายการ
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => setIsBatchAddOpen(false)}
+              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              disabled={batchPreview.items.length === 0}
+              className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-lg shadow-md cursor-pointer flex items-center gap-1.5"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>เพิ่มกล้องทั้งหมด ({batchPreview.items.length} ตัว)</span>
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       {/* Photo Lightbox Modal */}
       {viewingPhotoItem && (
         <div
@@ -1694,7 +2694,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                     viewingPhotoItem.brand,
                     viewingPhotoItem.model,
                     viewingPhotoItem.serialNumber ? `S/N: ${viewingPhotoItem.serialNumber}` : '',
-                    viewingPhotoItem.cameraDetails,
                     `IP: ${viewingPhotoItem.ipAddress}`,
                     viewingPhotoItem.macAddress ? `MAC: ${viewingPhotoItem.macAddress}` : '',
                   ]
@@ -1757,14 +2756,14 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
         title="ตารางการตั้งค่ากล้องวงจรปิด CCTV (CCTV Camera Configuration Table)"
         subtitle="เลือกข้อมูลและภาพถ่ายที่ต้องการนำมาแสดงในรายงานได้จากแถบตัวเลือกด้านบน"
         projectId={projectId}
-        data={filteredItems}
+        data={reportItems}
         summaryStats={{
-          total: filteredItems.length,
-          passed: filteredItems.filter((i) => i.commissionStatus === 'Passed').length,
-          pending: filteredItems.filter(
+          total: reportItems.length,
+          passed: reportItems.filter((i) => i.commissionStatus === 'Passed').length,
+          pending: reportItems.filter(
             (i) => i.commissionStatus === 'Pending' || i.commissionStatus === 'In Progress'
           ).length,
-          failed: filteredItems.filter((i) => i.commissionStatus === 'Failed').length,
+          failed: reportItems.filter((i) => i.commissionStatus === 'Failed').length,
         }}
         toolbarExtra={pdfFieldSelector}
         columns={pdfColumns}
@@ -1808,9 +2807,6 @@ export const CctvConfigTable: React.FC<CctvConfigTableProps> = ({
                         .join(' | ')}
                     </div>
                   </div>
-                  {reportFields.cameraDetails && cam.cameraDetails && (
-                    <div className="text-[10px] text-slate-600 mb-2">{cam.cameraDetails}</div>
-                  )}
 
                   <div
                     className={`grid gap-3 ${
