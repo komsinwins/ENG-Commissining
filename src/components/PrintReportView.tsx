@@ -354,7 +354,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
   let sectionCounter = 1;
 
   return (
-    <div className="min-h-screen bg-slate-100 p-4 sm:p-8 text-slate-900 print:p-0 print:bg-white print:text-black">
+    <div className="min-h-screen bg-slate-100 p-4 sm:p-8 text-slate-900 print:min-h-0 print:p-0 print:bg-white print:text-black">
       {/* Top Control Bar & Table Selector (Hidden when printing) */}
       <div className="max-w-5xl mx-auto mb-6 print:hidden space-y-3">
         {/* Header Action Bar */}
@@ -1086,7 +1086,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
         data-img-scale={imageScale}
       >
         {/* Document Header */}
-        <div className="border-b-2 border-slate-900 pb-6 mb-6 flex justify-between items-start">
+        <div className="border-b-2 border-slate-900 pb-6 mb-6 print:pb-2.5 print:mb-2.5 flex justify-between items-start print-keep-with-next">
           <div>
             <div className="flex items-center gap-2 text-slate-900 font-extrabold text-xl tracking-tight">
               <ShieldCheck className="w-6 h-6 text-blue-700 print:text-black" />
@@ -1107,7 +1107,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Project Info Block */}
         {includeSummary && (
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-6 text-xs grid grid-cols-2 sm:grid-cols-3 gap-4 print:bg-slate-100 print:border-slate-300">
+          <div className="bg-slate-50 p-4 print:p-2.5 rounded-xl border border-slate-200 mb-6 print:mb-3 text-xs grid grid-cols-2 sm:grid-cols-3 gap-4 print:gap-2 print:bg-slate-100 print:border-slate-300">
             <div className="col-span-2 sm:col-span-2">
               <span className="font-bold text-slate-500 block text-[10px] uppercase">ชื่อโครงการ:</span>
               <span className="font-bold text-slate-900 text-sm">{project.projectName}</span>
@@ -1177,8 +1177,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 1: Equipment Inventory (Photos separated onto dedicated annex page) */}
         {selectedTables.equipment && (
-          <div className="mb-6">
-            <div className="border-b border-slate-300 pb-1.5 mb-3">
+          <div className="mb-6 print:mb-3">
+            <div className="border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5 print-keep-with-next">
               <h2 className="text-sm font-bold text-slate-900 uppercase">
                 {sectionCounter++}. ตารางรายการอุปกรณ์สินค้าในโครงการ (Project Equipment Inventory)
                 {activeEquipmentLocationLabel ? ` — พื้นที่ติดตั้ง: ${activeEquipmentLocationLabel}` : ''}
@@ -1197,13 +1197,13 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             </div>
 
             {selectedEquipmentLocation === 'ALL' && groupEquipmentByLoc ? (
-              <div className="space-y-4">
+              <div className="space-y-4 print:space-y-2">
                 {(() => {
                   const grouped = groupEquipmentByLocation<Equipment>(activeEquipmentList);
                   let runningNo = 0;
                   return grouped.map((group) => (
                     <div key={`print-eq-loc-${group.key}`} className="space-y-1.5">
-                      <div className="px-2.5 py-1 bg-teal-50 print:bg-slate-100 border border-slate-300 flex items-center justify-between text-[11px]">
+                      <div className="px-2.5 py-1 bg-teal-50 print:bg-slate-100 border border-slate-300 flex items-center justify-between text-[11px] print-keep-with-next">
                         <span className="font-bold text-slate-900">
                           พื้นที่ติดตั้ง: {group.label}
                         </span>
@@ -1340,16 +1340,6 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             const showBothSides =
               photoReportConfig.showBeforePhoto && photoReportConfig.showAfterPhoto;
 
-            const hasFollowingSections =
-              selectedTables.vlan ||
-              selectedTables.ipSettings ||
-              selectedTables.cctv ||
-              selectedTables.recorders ||
-              selectedTables.accessControl ||
-              selectedTables.accessControlHandover ||
-              selectedTables.fireAlarm ||
-              selectedTables.networkSwitch;
-
             const ITEMS_PER_PHOTO_PAGE = 5;
             const photoPages: Array<{
               entries: typeof photoEntries;
@@ -1379,29 +1369,32 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             }
 
             return photoPages.map((photoPage, pageIdx) => {
-              const isLastPhotoPage = pageIdx === photoPages.length - 1;
+              const prevLocationLabel = pageIdx > 0 ? photoPages[pageIdx - 1]?.locationLabel : undefined;
+              const shouldPrintHeader = pageIdx === 0 || photoPage.locationLabel !== prevLocationLabel;
               return (
                 <div
                   key={`eq-photo-annex-page-${pageIdx}`}
-                  className={`mb-6 pt-4 border-t-2 border-dashed border-slate-300 print:pt-0 print:border-t-0 page-break-before ${
-                    isLastPhotoPage && hasFollowingSections ? 'pb-4 border-b-2 print:pb-0 print:border-b-0 print:break-after-page' : ''
-                  }`}
+                  className="mb-6 pt-4 border-t-2 border-dashed border-slate-300 print:mb-2 print:pt-0 print:border-t-0"
                 >
-                  <div className="border-b-2 border-slate-900 pb-1.5 mb-2 flex items-baseline justify-between gap-3">
+                  <div
+                    className={`border-b-2 border-slate-900 pb-1.5 mb-2 flex items-baseline justify-between gap-3 print-keep-with-next ${
+                      shouldPrintHeader ? 'print:mt-2' : 'print:hidden'
+                    }`}
+                  >
                     <h2 className="text-sm font-bold text-slate-900 uppercase">
                       {photoAnnexSectionTitle}
                       {photoPage.locationLabel ? ` — พื้นที่: ${photoPage.locationLabel}` : ''}
                     </h2>
-                    <span className="text-[10px] font-mono text-slate-600 shrink-0 tabular-nums">
+                    <span className="text-[10px] font-mono text-slate-600 shrink-0 tabular-nums print:hidden">
                       หน้าภาพถ่าย {pageIdx + 1} / {photoPages.length}
                     </span>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2 print:space-y-1.5">
                     {photoPage.entries.map(({ eq, itemNumber }) => (
                       <div
                         key={eq.id}
-                        className="border border-slate-400 rounded-sm bg-white overflow-hidden page-break-inside-avoid"
+                        className="border border-slate-400 rounded-sm bg-white overflow-hidden print:overflow-visible page-break-inside-avoid"
                       >
                         {/* User-Selected Equipment Metadata Bar */}
                         <EquipmentPhotoInfoBar
@@ -1464,8 +1457,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 2: VLAN & IP Range Scheme */}
         {selectedTables.vlan && (
-          <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+          <div className="mb-6 print:mb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
               {sectionCounter++}. ตารางกำหนดช่วง IP Address และ VLAN ของแต่ละระบบ
             </h2>
             <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
@@ -1501,8 +1494,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 3: IP Settings */}
         {selectedTables.ipSettings && (
-          <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+          <div className="mb-6 print:mb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
               {sectionCounter++}. ตารางการตั้งค่า IP Address และ MAC Address
             </h2>
             <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
@@ -1585,8 +1578,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             : [];
 
           return (
-            <div className="mb-6">
-              <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+            <div className="mb-6 print:mb-3">
+              <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
                 {sectionCounter++}. ตารางตั้งค่ากล้อง CCTV ({cctvList.length} รายการ)
               </h2>
 
@@ -1887,12 +1880,12 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 5: Recorders & Camera Stream Settings */}
         {selectedTables.recorders && (
-          <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+          <div className="mb-6 print:mb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
               {sectionCounter++}. ตารางการตั้งค่าเครื่องบันทึก NVR/DVR และตั้งค่ากล้อง (Main/Sub Stream)
             </h2>
-            <div className="overflow-x-auto mb-3">
-              <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
+            <div className="overflow-x-auto mb-3 print:overflow-visible print:mb-2">
+              <table className="w-full text-left text-[11px] border-collapse border border-slate-300 print-compact-table">
                 <thead>
                   <tr className="bg-slate-200 text-slate-900 font-bold border-b border-slate-300">
                     <th className="p-2 border-r border-slate-300">เครื่องบันทึก</th>
@@ -2017,7 +2010,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                 (rf.notes ? 1 : 0);
 
               return (
-                <div className="space-y-4">
+                <div className="space-y-4 print:space-y-2">
                   {recorderList
                     .filter((r) => r.channelDetails && r.channelDetails.length > 0)
                     .map((rec) => {
@@ -2026,9 +2019,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                       return (
                         <div
                           key={'ch-map-' + rec.id}
-                          className="bg-slate-50/70 p-2.5 border border-slate-300 rounded-md space-y-3"
+                          className="bg-slate-50/70 p-2.5 print:p-1.5 border border-slate-300 rounded-md space-y-3 print:space-y-1.5"
                         >
-                          <div className="text-[10.5px] font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[10.5px] font-bold text-slate-900 flex flex-wrap items-center justify-between gap-2 print-keep-with-next">
                             <span>
                               ตารางการตั้งค่ากล้อง: {rec.recorderName} ({chList.length} กล้อง)
                             </span>
@@ -2214,8 +2207,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 6: Access Control */}
         {selectedTables.accessControl && (
-          <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+          <div className="mb-6 print:mb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
               {sectionCounter++}. ตารางตั้งค่า Access Control ({accessControlList.length} ประตู)
             </h2>
             <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
@@ -2249,11 +2242,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 6.1: Access Control Handover Documentation */}
         {selectedTables.accessControlHandover && (
-          <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+          <div className="mb-6 print:mb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
               {sectionCounter++}. ตารางส่งมอบงานระบบ Access Control (ACCESS CONTROL HANDOVER REPORT)
             </h2>
-            <div className="overflow-x-auto mb-3">
+            <div className="overflow-x-auto mb-3 print:overflow-visible print:mb-2">
               <table className="w-full text-left text-[11px] border-collapse border border-slate-300">
                 <thead>
                   <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
@@ -2376,11 +2369,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section 7: Fire Alarm */}
         {selectedTables.fireAlarm && fireAlarmList.length > 0 && (
-          <div className="mb-6">
-            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+          <div className="mb-6 print:mb-3">
+            <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
               {sectionCounter++}. รายการตั้งค่าและทดสอบระบบแจ้งเหตุเพลิงไหม้ (FIRE ALARM SYSTEM COMMISSIONING)
             </h2>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-left text-[11px] border border-slate-300">
                 <thead>
                   <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
@@ -2419,23 +2412,23 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Section: Network Switch Config & Port Mapping */}
         {selectedTables.networkSwitch && (networkSwitchList || StorageService.getNetworkSwitches(project.id)).length > 0 && (
-          <div className="mb-6">
+          <div className="mb-6 print:mb-3">
             {(() => {
               const currentSectionNum = sectionCounter++;
               const switches = networkSwitchList || StorageService.getNetworkSwitches(project.id);
               return (
                 <>
-                  <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3">
+                  <h2 className="text-sm font-bold text-slate-900 uppercase border-b border-slate-300 pb-1.5 mb-3 print:pb-1 print:mb-1.5">
                     {currentSectionNum}. รายการตั้งค่าอุปกรณ์ Network Switch & พอร์ตเชื่อมต่อ (NETWORK SWITCH CONFIGURATION & PORT MAPPING)
                   </h2>
 
                   {/* Table 8.1: Summary Table of Network Switches */}
-                  <div className="mb-5">
+                  <div className="mb-5 print:mb-2.5">
                     <h3 className="text-xs font-bold text-slate-800 mb-1.5 flex items-center justify-between">
                       <span>ตารางที่ {currentSectionNum}.1: สรุปรายการอุปกรณ์ Network Switch ในโครงการ (Network Switch Summary Table)</span>
                       <span className="text-[10px] text-slate-500 font-mono">จำนวนทั้งหมด {switches.length} เครื่อง</span>
                     </h3>
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto print:overflow-visible">
                       <table className="w-full text-left text-[10px] border border-slate-300 bg-white">
                         <thead>
                           <tr className="bg-slate-200 font-bold text-slate-900 border-b border-slate-300">
@@ -2484,8 +2477,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     {switches.map((sw, swIdx) => {
                       const installationImg = sw.installationImage || (sw as any).locationImage;
                       return (
-                        <div key={sw.id || swIdx} className="mb-5 border border-slate-300 rounded p-3 bg-slate-50/30 page-break-inside-avoid">
-                          <div className="flex justify-between items-start mb-2 border-b border-slate-300 pb-2">
+                        <div key={sw.id || swIdx} className="mb-5 print:mb-3 border border-slate-300 rounded p-3 print:p-2 bg-slate-50/30">
+                          <div className="flex justify-between items-start mb-2 border-b border-slate-300 pb-2 print:pb-1 print:mb-1.5 print-keep-with-next">
                             <div>
                               <h4 className="text-xs font-bold text-slate-900">
                                 Switch #{swIdx + 1}: <span className="text-cyan-900">{sw.switchName}</span> <span className="font-normal text-slate-600">({sw.brand} {sw.model})</span>
@@ -2505,7 +2498,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
                           {/* Switch Photos */}
                           {(installationImg || sw.rackImage) && (
-                            <div className="grid grid-cols-2 gap-3 mb-3 text-center text-[9px]">
+                            <div className="grid grid-cols-2 gap-3 mb-3 print:mb-2 text-center text-[9px] break-inside-avoid">
                               <div>
                                 <span className="block font-bold text-slate-700 mb-0.5">1. รูปจุดติดตั้ง (INSTALLATION LOCATION)</span>
                                 {installationImg ? (
@@ -2531,8 +2524,8 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
                           {/* Port Mapping Table (7-Column Configuration) */}
                           {sw.ports && sw.ports.length > 0 && (
-                            <div className="overflow-x-auto">
-                              <div className="text-[10px] font-bold text-slate-800 mb-1 flex items-center justify-between">
+                            <div className="overflow-x-auto print:overflow-visible">
+                              <div className="text-[10px] font-bold text-slate-800 mb-1 flex items-center justify-between print-keep-with-next">
                                 <span>รายละเอียดช่องสัญญาณแต่ละช่อง (Port Mapping Table — {sw.totalPorts || sw.ports.length} ช่องสัญญาณ)</span>
                                 <span className="text-[9px] text-slate-500 font-mono">
                                   ON {sw.ports.filter(p => p.portStatus === 'ON').length} | ต่ออุปกรณ์ {sw.ports.filter(p => (p.connectedDevice || '').trim()).length} / {sw.ports.length} ช่อง
@@ -2604,14 +2597,14 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
 
         {/* Official Sign-Off Signature Blocks */}
         {includeSignatures && (
-          <div className="pt-8 border-t-2 border-slate-900 mt-12 print:mt-16 page-break-inside-avoid">
-            <p className="text-xs font-bold text-slate-900 mb-6 text-center uppercase tracking-wider">
+          <div className="pt-8 print:pt-4 border-t-2 border-slate-900 mt-12 print:mt-5 page-break-inside-avoid">
+            <p className="text-xs font-bold text-slate-900 mb-6 print:mb-3 text-center uppercase tracking-wider">
               ลงนามรับรองผลการคอมมิสชันนิ่งและตรวจรับระบบ (COMMISSIONING SIGN-OFF)
             </p>
 
-            <div className="grid grid-cols-3 gap-6 text-center text-xs">
+            <div className="grid grid-cols-3 gap-6 print:gap-4 text-center text-xs">
               {/* Inspector / Configurator Signature */}
-              <div className="space-y-12">
+              <div className="space-y-12 print:space-y-6">
                 <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
                   ( ลงชื่อผู้ตรวจสอบและตั้งค่าระบบ )
                 </div>
@@ -2625,7 +2618,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               </div>
 
               {/* Client Signature */}
-              <div className="space-y-12">
+              <div className="space-y-12 print:space-y-6">
                 <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
                   ( ลงชื่อผู้ตรวจรับโครงการ )
                 </div>
@@ -2641,7 +2634,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
               </div>
 
               {/* Project Operator Signature */}
-              <div className="space-y-12">
+              <div className="space-y-12 print:space-y-6">
                 <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
                   ( ลงชื่อผู้ดำเนินงานโครงการ )
                 </div>
@@ -2658,7 +2651,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
         )}
 
         {/* Report Footer */}
-        <div className="mt-8 pt-3 border-t border-slate-200 text-[10px] text-slate-400 flex items-center justify-between">
+        <div className="mt-8 print:mt-3 pt-3 print:pt-2 border-t border-slate-200 text-[10px] text-slate-400 flex items-center justify-between">
           <span>COMMISSIONING SYSTEM PRO — OFFICIAL ACCEPTANCE REPORT</span>
           <span>เอกสารรายงานผ่านการทดสอบสมบูรณ์</span>
         </div>

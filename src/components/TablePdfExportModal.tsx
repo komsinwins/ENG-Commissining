@@ -69,7 +69,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto print:static print:block print:p-0 print:bg-white print:overflow-visible">
       {/* Modal Card */}
-      <div className="bg-slate-100 border border-slate-300 rounded-2xl shadow-2xl w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[92vh] text-slate-800 print:max-w-none print:max-h-none print:overflow-visible print:border-none print:shadow-none print:rounded-none print:bg-white print:m-0">
+      <div className="bg-slate-100 border border-slate-300 rounded-2xl shadow-2xl w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[92vh] text-slate-800 print:block print:max-w-none print:max-h-none print:overflow-visible print:border-none print:shadow-none print:rounded-none print:bg-white print:m-0">
         
         {/* Top Floating Control Bar (Hidden on print) */}
         <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between border-b border-slate-800 print:hidden shrink-0">
@@ -182,7 +182,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
         )}
 
         {/* Printable Paper Document Sheet Container */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200 print:p-0 print:bg-white print:overflow-visible print:m-0">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200 print:block print:p-0 print:bg-white print:overflow-visible print:m-0">
           <div
             className={`report-scalable print-doc-root mx-auto bg-white p-6 sm:p-10 shadow-lg border border-slate-300 rounded-xl print:shadow-none print:border-none print:p-0 print:rounded-none text-slate-900 font-sans ${
               paperOrientation === 'landscape' ? 'max-w-6xl print-doc-landscape' : 'max-w-4xl'
@@ -191,7 +191,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
             data-img-scale={imageScale}
           >
             {/* Standard Letterhead Header */}
-            <div className="border-b-2 border-slate-900 pb-4 mb-4 flex justify-between items-start">
+            <div className="border-b-2 border-slate-900 pb-4 mb-4 print:pb-2.5 print:mb-2.5 flex justify-between items-start print-keep-with-next">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-slate-900 font-extrabold text-lg tracking-tight">
                   <ShieldCheck className="w-6 h-6 text-blue-700 print:text-black" />
@@ -216,7 +216,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
 
             {/* Project Details Banner */}
             {project && (
-              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 mb-4 text-xs grid grid-cols-2 sm:grid-cols-4 gap-3 print:bg-slate-100 print:border-slate-300">
+              <div className="bg-slate-50 p-3 print:p-2 rounded-lg border border-slate-200 mb-4 print:mb-2.5 text-xs grid grid-cols-2 sm:grid-cols-4 gap-3 print:gap-2 print:bg-slate-100 print:border-slate-300">
                 <div>
                   <span className="text-slate-500 font-bold block text-[10px] uppercase">โครงการ:</span>
                   <span className="font-bold text-slate-900">{project.projectName}</span>
@@ -242,7 +242,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
 
             {/* Executive Summary Cards (Optional) */}
             {includeSummary && summaryStats && (
-              <div className="grid grid-cols-4 gap-3 mb-4 text-xs print:mb-3">
+              <div className="grid grid-cols-4 gap-3 print:gap-2 mb-4 text-xs print:mb-2.5">
                 <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-center">
                   <span className="text-slate-500 font-bold block text-[10px]">รายการทั้งหมด</span>
                   <span className="text-base font-extrabold text-slate-900 font-mono">
@@ -292,7 +292,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
                   ? 'px-2 py-1.5'
                   : 'px-2.5 py-2';
                 return (
-                  <div className="overflow-x-auto mb-6 print:overflow-visible">
+                  <div className="overflow-x-auto mb-6 print:mb-3 print:overflow-visible">
                     <table
                       className={`w-full text-left border-collapse border border-slate-300 ${tableTextClass} ${
                         columns.length >= 13
@@ -364,14 +364,14 @@ export function TablePdfExportModal<T extends { id?: string }>({
 
             {/* Official Signatures Block */}
             {includeSignatures && (
-              <div className="pt-6 border-t-2 border-slate-900 mt-8 print:mt-12 page-break-inside-avoid">
-                <p className="text-[11px] font-bold text-slate-900 mb-6 text-center uppercase tracking-wider">
+              <div className="pt-6 print:pt-3 border-t-2 border-slate-900 mt-8 print:mt-4 page-break-inside-avoid">
+                <p className="text-[11px] font-bold text-slate-900 mb-6 print:mb-3 text-center uppercase tracking-wider">
                   ลงนามรับรองผลการตรวจรับตารางงาน (OFFICIAL SIGN-OFF ACKNOWLEDGEMENT)
                 </p>
 
-                <div className="grid grid-cols-3 gap-6 text-center text-xs">
+                <div className="grid grid-cols-3 gap-6 print:gap-4 text-center text-xs">
                   {/* Engineer */}
-                  <div className="space-y-10">
+                  <div className="space-y-10 print:space-y-6">
                     <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
                       ( ลงชื่อวิศวกรผู้ทดสอบ )
                     </div>
@@ -385,7 +385,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
                   </div>
 
                   {/* Client */}
-                  <div className="space-y-10">
+                  <div className="space-y-10 print:space-y-6">
                     <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
                       ( ลงชื่อผู้ตรวจรับงาน )
                     </div>
@@ -401,7 +401,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
                   </div>
 
                   {/* Project Operator */}
-                  <div className="space-y-10">
+                  <div className="space-y-10 print:space-y-6">
                     <div className="border-b border-slate-400 pb-1 text-slate-400 font-mono text-[10px]">
                       ( ลงชื่อผู้ดำเนินงานโครงการ )
                     </div>
@@ -418,7 +418,7 @@ export function TablePdfExportModal<T extends { id?: string }>({
             )}
 
             {/* Footer Page Branding */}
-            <div className="mt-8 pt-3 border-t border-slate-200 text-[10px] text-slate-400 flex items-center justify-between">
+            <div className="mt-8 print:mt-3 pt-3 print:pt-2 border-t border-slate-200 text-[10px] text-slate-400 flex items-center justify-between">
               <span>Commissioning System Pro — Official Engineering Document</span>
               <span>หน้า 1 จาก 1</span>
             </div>

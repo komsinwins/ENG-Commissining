@@ -1486,9 +1486,9 @@ export const NetworkSwitchTable: React.FC<NetworkSwitchTableProps> = ({
             return (
               <div
                 key={`pdf-sw-${sw.id}`}
-                className="border border-slate-300 rounded-md overflow-hidden break-inside-avoid-page"
+                className="border border-slate-300 rounded-md overflow-hidden print:overflow-visible"
               >
-                <div className="bg-slate-100 px-3 py-2 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="bg-slate-100 px-3 py-2 print:py-1.5 border-b border-slate-300 flex flex-wrap items-center justify-between gap-2 text-[11px] print-keep-with-next">
                   <div className="font-bold text-slate-900">
                     {sw.switchName} ({sw.brand} {sw.model}) — IP: {sw.ipAddress || '-'} |{' '}
                     {sw.location || '-'}
