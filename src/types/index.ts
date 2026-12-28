@@ -220,6 +220,8 @@ export interface RecorderChannelDetail {
   channelNo: number;          // หมายเลขช่องสัญญาณ (e.g. 1, 2, 3...)
   channelName: string;        // ชื่อช่องสัญญาณ/ตำแหน่งกล้อง (e.g. CAM-01 ประตูทางเข้าหลัก)
   cameraIp?: string;          // IP Address ของกล้อง
+  protocol?: string;          // Protocol ที่บันทึก (e.g. ONVIF, Hikvision, Dahua, RTSP)
+  signalPort?: string;        // Port สัญญาณ (e.g. 8000, 37777, 80, 554)
   resolution?: string;        // ความละเอียด (ซิงค์กับ Main Stream เพื่อรองรับข้อมูลเดิม)
   recordingMode?: '24/7 Continuous' | 'Motion Detection' | 'AI Event' | 'Disabled' | string; // รูปแบบการบันทึก
   fps?: number;               // เฟรมเรต (FPS) (ซิงค์กับ Main Stream เพื่อรองรับข้อมูลเดิม)

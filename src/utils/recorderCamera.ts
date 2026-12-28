@@ -23,6 +23,66 @@ export const SUB_RESOLUTION_OPTIONS = [
 
 export const COMPRESSION_OPTIONS = ['H.265+', 'H.265', 'H.264+', 'H.264', 'MJPEG'];
 
+export const DEFAULT_RECORDER_PROTOCOLS: string[] = [
+  'ONVIF',
+  'Hikvision',
+  'Dahua',
+  'RTSP',
+  'Private',
+  'GB28181',
+];
+
+export const DEFAULT_RECORDER_SIGNAL_PORTS: string[] = [
+  '8000',
+  '37777',
+  '80',
+  '554',
+  '8080',
+  '9000',
+];
+
+const PROTOCOL_STORAGE_KEY = 'commissioning_recorder_protocols_v1';
+const SIGNAL_PORT_STORAGE_KEY = 'commissioning_recorder_signal_ports_v1';
+
+function loadStringList(storageKey: string, defaults: string[]): string[] {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return [...defaults];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...defaults];
+    const cleaned = parsed
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((item) => item.length > 0);
+    return cleaned.length > 0 ? Array.from(new Set(cleaned)) : [...defaults];
+  } catch {
+    return [...defaults];
+  }
+}
+
+export function loadRecorderProtocols(): string[] {
+  return loadStringList(PROTOCOL_STORAGE_KEY, DEFAULT_RECORDER_PROTOCOLS);
+}
+
+export function saveRecorderProtocols(list: string[]): void {
+  try {
+    localStorage.setItem(PROTOCOL_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadRecorderSignalPorts(): string[] {
+  return loadStringList(SIGNAL_PORT_STORAGE_KEY, DEFAULT_RECORDER_SIGNAL_PORTS);
+}
+
+export function saveRecorderSignalPorts(list: string[]): void {
+  try {
+    localStorage.setItem(SIGNAL_PORT_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export const DEFAULT_MAIN_STREAM: RecorderStreamConfig = {
   resolution: '4K (3840x2160)',
   fps: 25,

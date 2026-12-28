@@ -1614,6 +1614,9 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                                 <th rowSpan={2} className="p-1 border border-slate-300">
                                   ชื่อกล้อง / ตำแหน่ง · IP
                                 </th>
+                                <th rowSpan={2} className="p-1 border border-slate-300 text-center whitespace-nowrap">
+                                  Protocol / Port
+                                </th>
                                 <th colSpan={5} className="p-1 border border-slate-300 text-center bg-blue-100 print:bg-slate-100">
                                   Main Stream (สตรีมหลัก)
                                 </th>
@@ -1653,6 +1656,14 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                                         {ch.recordingMode ? (
                                           <span className="font-sans"> · {ch.recordingMode}</span>
                                         ) : null}
+                                      </div>
+                                    </td>
+                                    <td className="p-1 border-r border-slate-200 text-center font-mono whitespace-nowrap">
+                                      <div className="font-semibold text-slate-900">
+                                        {ch.protocol || '-'}
+                                      </div>
+                                      <div className="text-slate-600">
+                                        {ch.signalPort ? `Port: ${ch.signalPort}` : '-'}
                                       </div>
                                     </td>
                                     <td className="p-1 border-r border-slate-200 whitespace-nowrap tabular-nums">{main.resolution}</td>

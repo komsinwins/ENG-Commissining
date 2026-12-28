@@ -37,6 +37,12 @@ import {
   formatBandwidthShort,
   formatAudioLabel,
   calculateRecorderBandwidth,
+  DEFAULT_RECORDER_PROTOCOLS,
+  DEFAULT_RECORDER_SIGNAL_PORTS,
+  loadRecorderProtocols,
+  saveRecorderProtocols,
+  loadRecorderSignalPorts,
+  saveRecorderSignalPorts,
 } from '../utils/recorderCamera';
 
 interface RecorderCameraSettingsPanelProps {
@@ -59,6 +65,8 @@ function createEmptyForm(nextChannelNo: number): RecorderChannelDetail {
     channelNo: nextChannelNo,
     channelName: '',
     cameraIp: '',
+    protocol: 'ONVIF',
+    signalPort: '8000',
     resolution: DEFAULT_MAIN_STREAM.resolution,
     fps: DEFAULT_MAIN_STREAM.fps,
     recordingMode: '24/7 Continuous',
@@ -98,6 +106,101 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
 
   // PDF export
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+
+  // Customizable Protocol & Signal Port catalogs
+  const [protocolOptions, setProtocolOptions] = useState<string[]>(loadRecorderProtocols);
+  const [showManageProtocols, setShowManageProtocols] = useState(false);
+  const [newProtocolName, setNewProtocolName] = useState('');
+  const [protocolError, setProtocolError] = useState('');
+
+  const [signalPortOptions, setSignalPortOptions] = useState<string[]>(loadRecorderSignalPorts);
+  const [showManagePorts, setShowManagePorts] = useState(false);
+  const [newPortValue, setNewPortValue] = useState('');
+  const [portError, setPortError] = useState('');
+
+  const handleAddProtocol = () => {
+    const trimmed = newProtocolName.trim();
+    if (!trimmed) {
+      setProtocolError('กรุณากรอกชื่อ Protocol');
+      return;
+    }
+    if (protocolOptions.some((p) => p.toLowerCase() === trimmed.toLowerCase())) {
+      setProtocolError('มี Protocol นี้อยู่แล้ว');
+      return;
+    }
+    const next = [...protocolOptions, trimmed];
+    setProtocolOptions(next);
+    saveRecorderProtocols(next);
+    setForm((prev) => ({ ...prev, protocol: trimmed }));
+    setNewProtocolName('');
+    setProtocolError('');
+  };
+
+  const handleDeleteProtocol = (value: string) => {
+    if (protocolOptions.length <= 1) {
+      setProtocolError('ต้องมี Protocol อย่างน้อย 1 รายการ');
+      return;
+    }
+    const next = protocolOptions.filter((p) => p !== value);
+    setProtocolOptions(next);
+    saveRecorderProtocols(next);
+    if (form.protocol === value) {
+      setForm((prev) => ({ ...prev, protocol: next[0] || '' }));
+    }
+    setProtocolError('');
+  };
+
+  const handleResetProtocols = () => {
+    const next = [...DEFAULT_RECORDER_PROTOCOLS];
+    setProtocolOptions(next);
+    saveRecorderProtocols(next);
+    if (!next.includes(form.protocol || '')) {
+      setForm((prev) => ({ ...prev, protocol: next[0] }));
+    }
+    setProtocolError('');
+  };
+
+  const handleAddSignalPort = () => {
+    const trimmed = newPortValue.trim();
+    if (!trimmed) {
+      setPortError('กรุณากรอกหมายเลข Port');
+      return;
+    }
+    if (signalPortOptions.some((p) => p.toLowerCase() === trimmed.toLowerCase())) {
+      setPortError('มี Port นี้อยู่แล้ว');
+      return;
+    }
+    const next = [...signalPortOptions, trimmed];
+    setSignalPortOptions(next);
+    saveRecorderSignalPorts(next);
+    setForm((prev) => ({ ...prev, signalPort: trimmed }));
+    setNewPortValue('');
+    setPortError('');
+  };
+
+  const handleDeleteSignalPort = (value: string) => {
+    if (signalPortOptions.length <= 1) {
+      setPortError('ต้องมี Port อย่างน้อย 1 รายการ');
+      return;
+    }
+    const next = signalPortOptions.filter((p) => p !== value);
+    setSignalPortOptions(next);
+    saveRecorderSignalPorts(next);
+    if (form.signalPort === value) {
+      setForm((prev) => ({ ...prev, signalPort: next[0] || '' }));
+    }
+    setPortError('');
+  };
+
+  const handleResetSignalPorts = () => {
+    const next = [...DEFAULT_RECORDER_SIGNAL_PORTS];
+    setSignalPortOptions(next);
+    saveRecorderSignalPorts(next);
+    if (!next.includes(form.signalPort || '')) {
+      setForm((prev) => ({ ...prev, signalPort: next[0] }));
+    }
+    setPortError('');
+  };
 
   useEffect(() => {
     setChannels(recorder.channelDetails || []);
@@ -152,6 +255,8 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
         formatChannelCode(ch.channelNo).toLowerCase().includes(q) ||
         ch.channelName.toLowerCase().includes(q) ||
         (ch.cameraIp || '').toLowerCase().includes(q) ||
+        (ch.protocol || '').toLowerCase().includes(q) ||
+        (ch.signalPort || '').toLowerCase().includes(q) ||
         main.resolution.toLowerCase().includes(q) ||
         sub.resolution.toLowerCase().includes(q) ||
         main.compression.toLowerCase().includes(q) ||
@@ -167,7 +272,15 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
     const nextNo =
       channels.length > 0 ? Math.max(...channels.map((c) => c.channelNo)) + 1 : 1;
     setEditingChannel(null);
-    setForm(createEmptyForm(nextNo));
+    setForm({
+      ...createEmptyForm(nextNo),
+      protocol: protocolOptions[0] || 'ONVIF',
+      signalPort: signalPortOptions[0] || '8000',
+    });
+    setShowManageProtocols(false);
+    setShowManagePorts(false);
+    setProtocolError('');
+    setPortError('');
     setFormError(null);
     setIsFormModalOpen(true);
   };
@@ -176,11 +289,17 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
     setEditingChannel(ch);
     setForm({
       ...ch,
+      protocol: ch.protocol || '',
+      signalPort: ch.signalPort || '',
       mainStream: getMainStream(ch),
       subStream: getSubStream(ch),
       status: ch.status || 'Connected',
       recordingMode: ch.recordingMode || '24/7 Continuous',
     });
+    setShowManageProtocols(false);
+    setShowManagePorts(false);
+    setProtocolError('');
+    setPortError('');
     setFormError(null);
     setIsFormModalOpen(true);
   };
@@ -223,6 +342,8 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
       channelNo: Math.max(1, Math.round(Number(form.channelNo) || 1)),
       channelName: form.channelName.trim(),
       cameraIp: (form.cameraIp || '').trim(),
+      protocol: (form.protocol || '').trim(),
+      signalPort: (form.signalPort || '').trim(),
       resolution: mainStream.resolution,
       fps: mainStream.fps,
       recordingMode: form.recordingMode || '24/7 Continuous',
@@ -323,6 +444,8 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
         channelNo: chNo,
         channelName: `${cam.cameraId} - ${cam.location}`,
         cameraIp: cam.ipAddress,
+        protocol: existing?.protocol || 'ONVIF',
+        signalPort: existing?.signalPort || (cam.httpPort ? String(cam.httpPort) : '80'),
         resolution: mainStream.resolution,
         fps: mainStream.fps,
         recordingMode: cam.recordingMode || existing?.recordingMode || '24/7 Continuous',
@@ -421,6 +544,8 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
       'ช่องสัญญาณ',
       'ชื่อกล้อง / ตำแหน่ง',
       'IP Address กล้อง',
+      'Protocol ที่บันทึก',
+      'Port สัญญาณ',
       'รูปแบบการบันทึก',
       'Main Stream - ขนาดภาพ',
       'Main Stream - FPS',
@@ -444,6 +569,8 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
         formatChannelCode(ch.channelNo),
         ch.channelName,
         ch.cameraIp || '-',
+        ch.protocol || '-',
+        ch.signalPort || '-',
         ch.recordingMode || '24/7 Continuous',
         main.resolution,
         main.fps,
@@ -756,6 +883,12 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                   ชื่อกล้อง / ตำแหน่ง · IP
                 </th>
                 <th
+                  rowSpan={2}
+                  className="py-2.5 px-2.5 border-r border-slate-700 text-center whitespace-nowrap align-middle"
+                >
+                  Protocol / Port
+                </th>
+                <th
                   colSpan={5}
                   className="py-2 px-3 border-b border-r border-slate-700 text-center bg-blue-900/90 text-blue-50"
                 >
@@ -818,7 +951,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredChannels.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="py-10 px-4 text-center text-slate-400">
+                  <td colSpan={15} className="py-10 px-4 text-center text-slate-400">
                     <Video className="w-7 h-7 mx-auto mb-2 opacity-40" />
                     <div className="text-xs font-medium text-slate-600">
                       ยังไม่มีข้อมูลการตั้งค่ากล้องในเครื่องบันทึกนี้
@@ -867,6 +1000,17 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                           {ch.recordingMode ? (
                             <span className="font-sans text-slate-400"> · {ch.recordingMode}</span>
                           ) : null}
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-2.5 border-r border-slate-100 text-center whitespace-nowrap">
+                        <div className="inline-flex flex-col items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10.5px] font-semibold text-slate-800">
+                            {ch.protocol || '-'}
+                          </span>
+                          <span className="text-[10.5px] font-mono text-slate-500 tabular-nums">
+                            {ch.signalPort ? `Port: ${ch.signalPort}` : '-'}
+                          </span>
                         </div>
                       </td>
 
@@ -1003,7 +1147,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             {filteredChannels.length > 0 && (
               <tfoot>
                 <tr className="bg-slate-50 border-t border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums">
-                  <td colSpan={4} className="py-2 px-3 border-r border-slate-200">
+                  <td colSpan={5} className="py-2 px-3 border-r border-slate-200">
                     สรุปรวม {filteredChannels.length} กล้อง (Main + Sub)
                   </td>
                   <td className="py-2 px-2.5 border-r border-slate-200 text-right font-mono font-semibold text-blue-800 whitespace-nowrap">
@@ -1095,6 +1239,235 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                 onChange={(e) => setForm({ ...form, cameraIp: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
               />
+            </div>
+          </div>
+
+          {/* Protocol & Signal Port (Selectable + Add/Delete) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-700">
+                    Protocol ที่บันทึก
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowManageProtocols((prev) => !prev);
+                      setProtocolError('');
+                    }}
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                  >
+                    {showManageProtocols ? 'ปิดการจัดการ' : 'เพิ่ม / ลบ'}
+                  </button>
+                </div>
+                <select
+                  value={form.protocol || ''}
+                  onChange={(e) => setForm({ ...form, protocol: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-blue-500 focus:outline-hidden cursor-pointer"
+                >
+                  <option value="">-- ไม่ระบุ --</option>
+                  {form.protocol && !protocolOptions.includes(form.protocol) && (
+                    <option value={form.protocol}>{form.protocol}</option>
+                  )}
+                  {protocolOptions.map((proto) => (
+                    <option key={proto} value={proto}>
+                      {proto}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {showManageProtocols && (
+                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-700">
+                      จัดการรายการ Protocol ({protocolOptions.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleResetProtocols}
+                      className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                    >
+                      คืนค่าเริ่มต้น
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="เช่น ONVIF, Uniview, Hanwha..."
+                      value={newProtocolName}
+                      onChange={(e) => {
+                        setNewProtocolName(e.target.value);
+                        if (protocolError) setProtocolError('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddProtocol();
+                        }
+                      }}
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono focus:ring-2 focus:ring-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddProtocol}
+                      className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>เพิ่ม</span>
+                    </button>
+                  </div>
+
+                  {protocolError && (
+                    <p className="text-[11px] font-semibold text-rose-600">{protocolError}</p>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {protocolOptions.map((proto) => (
+                      <span
+                        key={proto}
+                        className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md border text-[11px] font-mono font-semibold ${
+                          form.protocol === proto
+                            ? 'bg-blue-50 border-blue-300 text-blue-800'
+                            : 'bg-white border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, protocol: proto })}
+                          className="cursor-pointer hover:underline"
+                        >
+                          {proto}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProtocol(proto)}
+                          disabled={protocolOptions.length <= 1}
+                          className="p-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded disabled:opacity-30 cursor-pointer"
+                          title={`ลบ ${proto}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-slate-700">
+                    Port สัญญาณ
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowManagePorts((prev) => !prev);
+                      setPortError('');
+                    }}
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                  >
+                    {showManagePorts ? 'ปิดการจัดการ' : 'เพิ่ม / ลบ'}
+                  </button>
+                </div>
+                <select
+                  value={form.signalPort || ''}
+                  onChange={(e) => setForm({ ...form, signalPort: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white font-mono focus:ring-2 focus:ring-blue-500 focus:outline-hidden cursor-pointer"
+                >
+                  <option value="">-- ไม่ระบุ --</option>
+                  {form.signalPort && !signalPortOptions.includes(form.signalPort) && (
+                    <option value={form.signalPort}>{form.signalPort}</option>
+                  )}
+                  {signalPortOptions.map((port) => (
+                    <option key={port} value={port}>
+                      {port}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {showManagePorts && (
+                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-700">
+                      จัดการรายการ Port สัญญาณ ({signalPortOptions.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleResetSignalPorts}
+                      className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
+                    >
+                      คืนค่าเริ่มต้น
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="เช่น 8000, 37777, 80, 443..."
+                      value={newPortValue}
+                      onChange={(e) => {
+                        setNewPortValue(e.target.value);
+                        if (portError) setPortError('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddSignalPort();
+                        }
+                      }}
+                      className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono focus:ring-2 focus:ring-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddSignalPort}
+                      className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>เพิ่ม</span>
+                    </button>
+                  </div>
+
+                  {portError && (
+                    <p className="text-[11px] font-semibold text-rose-600">{portError}</p>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {signalPortOptions.map((port) => (
+                      <span
+                        key={port}
+                        className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md border text-[11px] font-mono font-semibold ${
+                          form.signalPort === port
+                            ? 'bg-blue-50 border-blue-300 text-blue-800'
+                            : 'bg-white border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, signalPort: port })}
+                          className="cursor-pointer hover:underline"
+                        >
+                          {port}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSignalPort(port)}
+                          disabled={signalPortOptions.length <= 1}
+                          className="p-0.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded disabled:opacity-30 cursor-pointer"
+                          title={`ลบ Port ${port}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1413,6 +1786,15 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
                 <div className="text-[10px] font-mono text-slate-600">
                   {ch.cameraIp || '-'} · {ch.recordingMode || '24/7 Continuous'}
                 </div>
+              </div>
+            ),
+          },
+          {
+            header: 'Protocol / Port',
+            accessor: (ch) => (
+              <div className="text-[10px] font-mono text-center">
+                <div className="font-bold text-slate-900">{ch.protocol || '-'}</div>
+                <div className="text-slate-600">{ch.signalPort ? `Port: ${ch.signalPort}` : '-'}</div>
               </div>
             ),
           },
