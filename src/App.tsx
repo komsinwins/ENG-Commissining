@@ -33,6 +33,7 @@ import {
   Upload,
   HardDrive,
   Loader2,
+  ClipboardCheck,
   Image as ImageIcon,
 } from 'lucide-react';
 
@@ -88,6 +89,7 @@ import { CctvStorageCalculatorModal } from './components/Tools/CctvStorageCalcul
 import { CreateProjectModal } from './components/CreateProjectModal';
 import { PrintReportView } from './components/PrintReportView';
 import { EquipmentA4ReportView } from './components/EquipmentA4ReportView';
+import { PendingTestQueueView } from './components/PendingTestQueueView';
 import { Modal } from './components/Modal';
 import { FirebaseConnectionBanner } from './components/FirebaseConnectionBanner';
 import {
@@ -470,6 +472,25 @@ export default function App() {
     passPercentage,
   };
 
+  const isWaiting = (s?: string) => s === 'Pending' || s === 'In Progress';
+  const totalPendingTestCount =
+    equipmentList.filter((e) => isWaiting(e.status)).length +
+    cctvList.filter((i) => isWaiting(i.commissionStatus)).length +
+    recorderList.filter((i) => isWaiting(i.commissionStatus)).length +
+    accessControlList.filter((i) => isWaiting(i.commissionStatus)).length +
+    fireAlarmList.filter((i) => isWaiting(i.commissionStatus)).length +
+    networkSwitchList.filter((i) => isWaiting(i.handoverStatus)).length +
+    accessPointList.filter((i) => isWaiting(i.commissionStatus)).length +
+    publicAddressList.filter((i) => isWaiting(i.commissionStatus)).length +
+    conferenceList.filter((i) => isWaiting(i.commissionStatus)).length +
+    cctvHandoverList.filter((i) => isWaiting(i.handoverStatus)).length +
+    accessControlHandoverList.filter((i) => isWaiting(i.handoverStatus)).length +
+    fireAlarmHandoverList.filter((i) => isWaiting(i.handoverStatus)).length +
+    networkHandoverList.filter((i) => isWaiting(i.handoverStatus)).length +
+    accessPointHandoverList.filter((i) => isWaiting(i.handoverStatus)).length +
+    publicAddressHandoverList.filter((i) => isWaiting(i.handoverStatus)).length +
+    conferenceHandoverList.filter((i) => isWaiting(i.handoverStatus)).length;
+
   const sidebarSections: {
     title: string;
     headingColor: string;
@@ -482,6 +503,12 @@ export default function App() {
       iconColor: 'text-blue-500',
       items: [
         { id: 'dashboard', label: 'ภาพรวมโครงการ', icon: BarChart3 },
+        {
+          id: 'pending_tests',
+          label: 'อุปกรณ์รอทดสอบ',
+          count: totalPendingTestCount,
+          icon: ClipboardCheck,
+        },
         { id: 'equipment', label: 'อุปกรณ์สินค้าโครงการ', count: equipmentList.length, icon: Cpu },
         {
           id: 'documents',
@@ -834,6 +861,7 @@ export default function App() {
               }}
               onDeleteProject={handleDeleteProject}
               onOpenPrintReport={() => setIsPrintReportView(true)}
+              onOpenPendingTests={() => setActiveTab('pending_tests')}
               stats={stats}
             />
 
@@ -867,6 +895,29 @@ export default function App() {
                     publicAddressHandoverList={publicAddressHandoverList}
                     conferenceHandoverList={conferenceHandoverList}
                     documentCount={documentList.length}
+                    onNavigateTab={setActiveTab}
+                  />
+                )}
+
+                {activeTab === 'pending_tests' && (
+                  <PendingTestQueueView
+                    equipmentList={equipmentList}
+                    cctvList={cctvList}
+                    recorderList={recorderList}
+                    accessControlList={accessControlList}
+                    fireAlarmList={fireAlarmList}
+                    networkSwitchList={networkSwitchList}
+                    accessPointList={accessPointList}
+                    publicAddressList={publicAddressList}
+                    conferenceList={conferenceList}
+                    cctvHandoverList={cctvHandoverList}
+                    accessControlHandoverList={accessControlHandoverList}
+                    fireAlarmHandoverList={fireAlarmHandoverList}
+                    networkHandoverList={networkHandoverList}
+                    accessPointHandoverList={accessPointHandoverList}
+                    publicAddressHandoverList={publicAddressHandoverList}
+                    conferenceHandoverList={conferenceHandoverList}
+                    onRefresh={loadAllData}
                     onNavigateTab={setActiveTab}
                   />
                 )}

@@ -8,6 +8,7 @@ interface ProjectSummaryHeaderProps {
   onEditProject: () => void;
   onDeleteProject: (id: string) => void;
   onOpenPrintReport: () => void;
+  onOpenPendingTests?: () => void;
   stats: {
     totalDevices: number;
     passedDevices: number;
@@ -37,6 +38,7 @@ export const ProjectSummaryHeader: React.FC<ProjectSummaryHeaderProps> = ({
   onEditProject,
   onDeleteProject,
   onOpenPrintReport,
+  onOpenPendingTests,
   stats,
 }) => {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -196,7 +198,18 @@ export const ProjectSummaryHeader: React.FC<ProjectSummaryHeaderProps> = ({
             <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-2 tabular-nums">
               <span className="text-emerald-700 font-medium">ผ่าน {stats.passedDevices}</span>
               <span aria-hidden="true" className="text-slate-300">·</span>
-              <span className="text-amber-600 font-medium">รอทดสอบ {stats.pendingDevices}</span>
+              {onOpenPendingTests ? (
+                <button
+                  type="button"
+                  onClick={onOpenPendingTests}
+                  className="text-amber-600 hover:text-amber-800 hover:underline font-semibold cursor-pointer transition-colors"
+                  title="เปิดรายการอุปกรณ์ที่ยังรอทดสอบ"
+                >
+                  รอทดสอบ {stats.pendingDevices}
+                </button>
+              ) : (
+                <span className="text-amber-600 font-medium">รอทดสอบ {stats.pendingDevices}</span>
+              )}
               <span aria-hidden="true" className="text-slate-300">·</span>
               <span className="text-rose-600 font-medium">ไม่ผ่าน {stats.failedDevices}</span>
             </div>

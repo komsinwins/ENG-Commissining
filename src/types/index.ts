@@ -617,6 +617,7 @@ export interface AccessPointHandoverItem {
 
 export type TabType = 
   | 'dashboard'
+  | 'pending_tests'
   | 'equipment'
   | 'vlan'
   | 'ip'

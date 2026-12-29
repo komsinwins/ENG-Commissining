@@ -480,9 +480,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 สัดส่วนอุปกรณ์ที่ผ่านการทดสอบและรอตรวจสอบ
               </p>
             </div>
-            <span className="text-xs font-mono font-semibold text-emerald-600 tabular-nums">
-              {passPercentage}% ผ่านทดสอบ
-            </span>
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <span className="text-xs font-mono font-semibold text-emerald-600 tabular-nums">
+                {passPercentage}% ผ่านทดสอบ
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('pending_tests')}
+                className="text-xs font-medium text-amber-600 hover:text-amber-800 inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <span>ดูอุปกรณ์รอทดสอบ</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           <div className="h-60 w-full">
