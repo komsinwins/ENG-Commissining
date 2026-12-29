@@ -4297,7 +4297,7 @@ export const RecorderCameraSettingsPanel: React.FC<RecorderCameraSettingsPanelPr
             isOpen={isPdfModalOpen}
             onClose={() => setIsPdfModalOpen(false)}
             title={`ตารางการตั้งค่ากล้อง (Main / Sub Stream) — ${recorder.recorderName}`}
-            subtitle={`เครื่องบันทึก: ${recorder.brand} ${recorder.model} · IP: ${recorder.ipAddress}:${recorder.webPort} · ตำแหน่ง: ${recorder.location} · แบนด์วิดท์รวม: ${bandwidthSummary.totalMbps} Mbps`}
+            subtitle={`เครื่องบันทึก: ${recorder.brand} ${recorder.model} · IP: ${recorder.ipAddress}:${recorder.webPort} · User: ${recorder.username || '-'} · Pass: ${recorder.password || '-'} · ตำแหน่ง: ${recorder.location} · แบนด์วิดท์รวม: ${bandwidthSummary.totalMbps} Mbps`}
             projectId={projectId}
             data={filteredChannels}
             toolbarExtra={pdfFieldSelector}

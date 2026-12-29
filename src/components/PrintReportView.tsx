@@ -1898,6 +1898,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                     <th className="p-2 border-r border-slate-300">HDD / RAID</th>
                     <th className="p-2 border-r border-slate-300">ความจุ HDD รวม</th>
                     <th className="p-2 border-r border-slate-300">เป้าหมายเก็บ</th>
+                    <th className="p-2 border-r border-slate-300 whitespace-nowrap">Username / Password</th>
                     <th className="p-2">สถานะ</th>
                   </tr>
                 </thead>
@@ -1914,6 +1915,18 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                       <td className="p-2 border-r border-slate-200">{rec.hddInfo} ({rec.raidType})</td>
                       <td className="p-2 border-r border-slate-200 font-mono font-bold text-emerald-800 whitespace-nowrap">{rec.totalHddCapacity || '-'}</td>
                       <td className="p-2 border-r border-slate-200 font-mono font-bold tabular-nums whitespace-nowrap">{rec.retentionDaysGoal} วัน</td>
+                      <td className="p-2 border-r border-slate-200 font-mono leading-tight whitespace-nowrap">
+                        <div className="space-y-0.5">
+                          <div className="text-slate-900">
+                            <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">U:</span>
+                            {rec.username || '-'}
+                          </div>
+                          <div className="text-slate-700">
+                            <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">P:</span>
+                            {rec.password || '-'}
+                          </div>
+                        </div>
+                      </td>
                       <td className="p-2 font-bold">{rec.commissionStatus}</td>
                     </tr>
                   ))}
@@ -2026,7 +2039,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
                               ตารางการตั้งค่ากล้อง: {rec.recorderName} ({chList.length} กล้อง)
                             </span>
                             <span className="font-mono text-[10px] font-normal text-slate-600 tabular-nums">
-                              IP: {rec.ipAddress} · แบนด์วิดท์รวม: {bw.totalMbps} Mbps · บันทึกเสียง: {bw.audioCount} ช่อง
+                              IP: {rec.ipAddress} · User: {rec.username || '-'} · Pass: {rec.password || '-'} · แบนด์วิดท์รวม: {bw.totalMbps} Mbps · บันทึกเสียง: {bw.audioCount} ช่อง
                             </span>
                           </div>
 

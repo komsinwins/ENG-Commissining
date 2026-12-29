@@ -1143,6 +1143,18 @@ export const RecorderConfigTable: React.FC<RecorderConfigTableProps> = ({
             </div>
           ) },
           { header: 'เป้าหมายบันทึก', accessor: (item) => `${item.retentionDaysGoal} วัน`, className: 'font-mono font-bold' },
+          { header: 'Username / Password', accessor: (item) => (
+            <div className="font-mono text-[10px] leading-tight space-y-0.5">
+              <div className="text-slate-900">
+                <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">U:</span>
+                {item.username || '-'}
+              </div>
+              <div className="text-slate-700">
+                <span className="font-sans text-[85%] font-semibold text-slate-500 mr-1">P:</span>
+                {item.password || '-'}
+              </div>
+            </div>
+          ) },
           { header: 'สถานะ', accessor: (item) => item.commissionStatus, className: 'font-bold' },
         ]}
       />
