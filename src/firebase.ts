@@ -216,9 +216,61 @@ async function prepareImageForFirestore(
   return compact.length <= FIREBASE_CONSTRAINTS.IMAGE_DATA_URL_MAX_LEN ? compact : '';
 }
 
+function isPermissionDeniedError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code || '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return (
+    code === 'permission-denied' ||
+    code === 'PERMISSION_DENIED' ||
+    msg.includes('Missing or insufficient permissions') ||
+    msg.includes('PERMISSION_DENIED')
+  );
+}
+
+function makeUserScopedId(uid: string, rawId: string, fallbackPrefix: string): string {
+  const uidTag = sanitizeId(uid, 'u').slice(0, 10);
+  const base = sanitizeId(rawId, fallbackPrefix);
+  if (base.startsWith(`${uidTag}_`)) return base;
+  return `${uidTag}_${base}`.slice(0, FIREBASE_CONSTRAINTS.ID_MAX_LEN);
+}
+
+async function resolveProjectDocForUser(
+  uid: string,
+  rawProjectId: string
+): Promise<{ projectId: string; existingSnap: Awaited<ReturnType<typeof getDoc>> | null }> {
+  const baseId = sanitizeId(rawProjectId, 'proj');
+  try {
+    const snap = await getDoc(doc(db, 'projects', baseId));
+    return { projectId: baseId, existingSnap: snap };
+  } catch (err) {
+    if (!isPermissionDeniedError(err)) throw err;
+    // Another user already owns this document ID (e.g. default sample proj-001) or the doc does not exist yet
+    const scopedId = makeUserScopedId(uid, baseId, 'proj');
+    try {
+      const snap = await getDoc(doc(db, 'projects', scopedId));
+      return { projectId: scopedId, existingSnap: snap };
+    } catch (scopedErr) {
+      if (!isPermissionDeniedError(scopedErr)) throw scopedErr;
+      return { projectId: scopedId, existingSnap: null };
+    }
+  }
+}
+
+async function resolveParentProjectId(uid: string, rawProjectId: string): Promise<string> {
+  const baseId = sanitizeId(rawProjectId, 'proj');
+  try {
+    await getDoc(doc(db, 'projects', baseId));
+    return baseId;
+  } catch (err) {
+    if (!isPermissionDeniedError(err)) throw err;
+    return makeUserScopedId(uid, baseId, 'proj');
+  }
+}
+
 // Google Sign-In / Sign-Out
 export async function signInWithGoogle(): Promise<User> {
   const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
   const result = await signInWithPopup(auth, provider);
   return result.user;
 }
@@ -231,13 +283,11 @@ export { onAuthStateChanged };
 export type { User };
 
 // Firestore CRUD operations for Projects
-export async function syncProjectToFirestore(project: Project): Promise<void> {
+export async function syncProjectToFirestore(project: Project): Promise<string | null> {
   const user = auth.currentUser;
-  if (!user) return;
+  if (!user) return null;
 
-  const projectId = sanitizeId(project.id, 'proj');
-  const path = `projects/${projectId}`;
-  const docRef = doc(db, 'projects', projectId);
+  let path = `projects/${sanitizeId(project.id, 'proj')}`;
 
   const validStatuses = ['Draft', 'In Progress', 'Commissioned', 'Approved'];
   const safeStatus = validStatuses.includes(project.status) ? project.status : 'Draft';
@@ -261,12 +311,15 @@ export async function syncProjectToFirestore(project: Project): Promise<void> {
   );
 
   try {
-    const existingSnap = await getDoc(docRef);
-    if (existingSnap.exists()) {
-      const existingData = existingSnap.data();
-      if (existingData.status === 'Approved') {
+    const { projectId, existingSnap } = await resolveProjectDocForUser(user.uid, project.id);
+    path = `projects/${projectId}`;
+    const docRef = doc(db, 'projects', projectId);
+
+    if (existingSnap && existingSnap.exists()) {
+      const existingData = existingSnap.data() as { status?: string } | undefined;
+      if (existingData?.status === 'Approved') {
         // Respect terminal state lock in firestore.rules
-        return;
+        return projectId;
       }
       await updateDoc(docRef, {
         projectName: clampString(project.projectName, FIREBASE_CONSTRAINTS.PROJECT_NAME_MAX_LEN, 'โครงการคอมมิสชันนิ่ง'),
@@ -304,6 +357,7 @@ export async function syncProjectToFirestore(project: Project): Promise<void> {
         updatedAt: serverTimestamp(),
       });
     }
+    return projectId;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -312,9 +366,11 @@ export async function syncProjectToFirestore(project: Project): Promise<void> {
 export async function deleteProjectFromFirestore(rawProjectId: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
-  const projectId = sanitizeId(rawProjectId, 'proj');
-  const path = `projects/${projectId}`;
+  let path = `projects/${sanitizeId(rawProjectId, 'proj')}`;
   try {
+    const { projectId, existingSnap } = await resolveProjectDocForUser(user.uid, rawProjectId);
+    path = `projects/${projectId}`;
+    if (!existingSnap || !existingSnap.exists()) return;
     await deleteDoc(doc(db, 'projects', projectId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -322,14 +378,18 @@ export async function deleteProjectFromFirestore(rawProjectId: string): Promise<
 }
 
 // Firestore CRUD operations for Equipment
-export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
+export async function syncEquipmentToFirestore(
+  item: Equipment,
+  resolvedProjectId?: string
+): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
 
-  const projectId = sanitizeId(item.projectId, 'proj');
-  const equipmentId = sanitizeId(item.id, 'eq');
-  const path = `projects/${projectId}/equipment/${equipmentId}`;
-  const docRef = doc(db, 'projects', projectId, 'equipment', equipmentId);
+  const projectId =
+    resolvedProjectId || (await resolveParentProjectId(user.uid, item.projectId));
+  let equipmentId = sanitizeId(item.id, 'eq');
+  let path = `projects/${projectId}/equipment/${equipmentId}`;
+  let docRef = doc(db, 'projects', projectId, 'equipment', equipmentId);
 
   const validSystems: SystemType[] = ['CCTV', 'Access Control', 'Fire Alarm', 'Network', 'Management', 'Other'];
   const safeSystem = validSystems.includes(item.systemType) ? item.systemType : 'Other';
@@ -340,10 +400,24 @@ export async function syncEquipmentToFirestore(item: Equipment): Promise<void> {
   const safeAfterImage = await prepareImageForFirestore(item.afterImage);
 
   try {
-    const existingSnap = await getDoc(docRef);
-    if (existingSnap.exists()) {
-      const existingData = existingSnap.data();
-      if (existingData.status === 'Passed') {
+    let existingSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+    try {
+      existingSnap = await getDoc(docRef);
+    } catch (readErr) {
+      if (!isPermissionDeniedError(readErr)) throw readErr;
+      equipmentId = makeUserScopedId(user.uid, item.id, 'eq');
+      path = `projects/${projectId}/equipment/${equipmentId}`;
+      docRef = doc(db, 'projects', projectId, 'equipment', equipmentId);
+      try {
+        existingSnap = await getDoc(docRef);
+      } catch (scopedErr) {
+        if (!isPermissionDeniedError(scopedErr)) throw scopedErr;
+        existingSnap = null;
+      }
+    }
+    if (existingSnap && existingSnap.exists()) {
+      const existingData = existingSnap.data() as { status?: string } | undefined;
+      if (existingData?.status === 'Passed') {
         // Respect terminal state lock in firestore.rules
         return;
       }
@@ -525,10 +599,17 @@ export async function pullPersonnelCatalogFromFirestore(): Promise<ProjectPerson
 export async function deleteEquipmentFromFirestore(rawProjectId: string, rawEquipmentId: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
-  const projectId = sanitizeId(rawProjectId, 'proj');
-  const equipmentId = sanitizeId(rawEquipmentId, 'eq');
-  const path = `projects/${projectId}/equipment/${equipmentId}`;
+  const projectId = await resolveParentProjectId(user.uid, rawProjectId);
+  let equipmentId = sanitizeId(rawEquipmentId, 'eq');
+  let path = `projects/${projectId}/equipment/${equipmentId}`;
   try {
+    try {
+      await getDoc(doc(db, 'projects', projectId, 'equipment', equipmentId));
+    } catch (readErr) {
+      if (!isPermissionDeniedError(readErr)) throw readErr;
+      equipmentId = makeUserScopedId(user.uid, rawEquipmentId, 'eq');
+      path = `projects/${projectId}/equipment/${equipmentId}`;
+    }
     await deleteDoc(doc(db, 'projects', projectId, 'equipment', equipmentId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -536,22 +617,40 @@ export async function deleteEquipmentFromFirestore(rawProjectId: string, rawEqui
 }
 
 // Firestore CRUD operations for Project Documents (PDF, Word, Excel)
-export async function syncDocumentToFirestore(item: ProjectDocument): Promise<void> {
+export async function syncDocumentToFirestore(
+  item: ProjectDocument,
+  resolvedProjectId?: string
+): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
 
-  const projectId = sanitizeId(item.projectId, 'proj');
-  const documentId = sanitizeId(item.id, 'doc');
-  const path = `projects/${projectId}/documents/${documentId}`;
-  const docRef = doc(db, 'projects', projectId, 'documents', documentId);
+  const projectId =
+    resolvedProjectId || (await resolveParentProjectId(user.uid, item.projectId));
+  let documentId = sanitizeId(item.id, 'doc');
+  let path = `projects/${projectId}/documents/${documentId}`;
+  let docRef = doc(db, 'projects', projectId, 'documents', documentId);
 
   const validTypes: DocumentFileType[] = ['PDF', 'Word', 'Excel'];
   const safeFileType = validTypes.includes(item.fileType) ? item.fileType : 'PDF';
   const todayStr = new Date().toISOString().split('T')[0];
 
   try {
-    const existingSnap = await getDoc(docRef);
-    if (existingSnap.exists()) {
+    let existingSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+    try {
+      existingSnap = await getDoc(docRef);
+    } catch (readErr) {
+      if (!isPermissionDeniedError(readErr)) throw readErr;
+      documentId = makeUserScopedId(user.uid, item.id, 'doc');
+      path = `projects/${projectId}/documents/${documentId}`;
+      docRef = doc(db, 'projects', projectId, 'documents', documentId);
+      try {
+        existingSnap = await getDoc(docRef);
+      } catch (scopedErr) {
+        if (!isPermissionDeniedError(scopedErr)) throw scopedErr;
+        existingSnap = null;
+      }
+    }
+    if (existingSnap && existingSnap.exists()) {
       await updateDoc(docRef, {
         documentCode: clampString(item.documentCode, FIREBASE_CONSTRAINTS.DOC_CODE_MAX_LEN, documentId),
         title: clampString(item.title, FIREBASE_CONSTRAINTS.DOC_TITLE_MAX_LEN, 'เอกสารโครงการ'),
@@ -594,10 +693,17 @@ export async function syncDocumentToFirestore(item: ProjectDocument): Promise<vo
 export async function deleteDocumentFromFirestore(rawProjectId: string, rawDocumentId: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
-  const projectId = sanitizeId(rawProjectId, 'proj');
-  const documentId = sanitizeId(rawDocumentId, 'doc');
-  const path = `projects/${projectId}/documents/${documentId}`;
+  const projectId = await resolveParentProjectId(user.uid, rawProjectId);
+  let documentId = sanitizeId(rawDocumentId, 'doc');
+  let path = `projects/${projectId}/documents/${documentId}`;
   try {
+    try {
+      await getDoc(doc(db, 'projects', projectId, 'documents', documentId));
+    } catch (readErr) {
+      if (!isPermissionDeniedError(readErr)) throw readErr;
+      documentId = makeUserScopedId(user.uid, rawDocumentId, 'doc');
+      path = `projects/${projectId}/documents/${documentId}`;
+    }
     await deleteDoc(doc(db, 'projects', projectId, 'documents', documentId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -619,23 +725,27 @@ export async function pushAllToFirestore(
   let equipmentCount = 0;
   let documentsCount = 0;
 
+  const projectIdMap = new Map<string, string>();
   for (const proj of projects) {
-    await syncProjectToFirestore(proj);
+    const resolvedId = await syncProjectToFirestore(proj);
+    if (resolvedId) {
+      projectIdMap.set(sanitizeId(proj.id, 'proj'), resolvedId);
+    }
     projectsCount++;
   }
 
   for (const eq of equipmentList) {
-    const parentExists = projects.some((p) => sanitizeId(p.id, 'proj') === sanitizeId(eq.projectId, 'proj'));
-    if (parentExists) {
-      await syncEquipmentToFirestore(eq);
+    const resolvedParentId = projectIdMap.get(sanitizeId(eq.projectId, 'proj'));
+    if (resolvedParentId) {
+      await syncEquipmentToFirestore(eq, resolvedParentId);
       equipmentCount++;
     }
   }
 
   for (const docItem of documentList) {
-    const parentExists = projects.some((p) => sanitizeId(p.id, 'proj') === sanitizeId(docItem.projectId, 'proj'));
-    if (parentExists) {
-      await syncDocumentToFirestore(docItem);
+    const resolvedParentId = projectIdMap.get(sanitizeId(docItem.projectId, 'proj'));
+    if (resolvedParentId) {
+      await syncDocumentToFirestore(docItem, resolvedParentId);
       documentsCount++;
     }
   }

@@ -52,9 +52,29 @@ export const FirebaseConnectionBanner: React.FC<FirebaseConnectionBannerProps> =
       const loggedInUser = await signInWithGoogle();
       setStatusMessage(`เข้าสู่ระบบสำเร็จ: ${loggedInUser.email}`);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'ไม่สามารถเข้าสู่ระบบด้วย Google ได้'
-      );
+      const code = (err as { code?: string } | null)?.code || '';
+      const raw = err instanceof Error ? err.message : String(err || '');
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setErrorMessage('ยกเลิกการเข้าสู่ระบบด้วย Google');
+      } else if (code === 'auth/popup-blocked') {
+        setErrorMessage('เบราว์เซอร์บล็อกหน้าต่างเข้าสู่ระบบ กรุณาอนุญาต Popup แล้วลองใหม่อีกครั้ง');
+      } else if (code === 'auth/unauthorized-domain') {
+        setErrorMessage(
+          `โดเมน ${window.location.hostname} ยังไม่ได้รับอนุญาตใน Firebase Authentication (กรุณาเพิ่มโดเมนนี้ใน Firebase Console → Authentication → Settings → Authorized domains)`
+        );
+      } else if (
+        raw.includes('access_denied') ||
+        raw.includes('admin_policy_enforced') ||
+        code === 'auth/internal-error'
+      ) {
+        setErrorMessage(
+          'บัญชีนี้ยังไม่สามารถเข้าสู่ระบบ Google ได้ หากหน้าจอ OAuth Consent Screen อยู่ในโหมด Testing กรุณาเพิ่มอีเมลใน Test users หรือเปลี่ยนเป็นโหมด Published ใน Google Cloud Console'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setErrorMessage('ยังไม่ได้เปิดใช้งาน Google Sign-In ใน Firebase Console → Authentication → Sign-in method');
+      } else {
+        setErrorMessage(raw || 'ไม่สามารถเข้าสู่ระบบด้วย Google ได้');
+      }
     }
   };
 
